@@ -37,7 +37,7 @@ class ParamDock(QWidget):
         self.params = params
         for i, param in enumerate(params.values()):
             assert param.name is not None
-            self.nameLabels[param.name] = QLabel(f"{param.name}:")
+            self.nameLabels[param.name] = QLabel(f"{param.display_name}:")
             self.nameLabels[param.name].setAlignment(Qt.AlignmentFlag.AlignRight)
 
             self.valueLabels[param.name] = QLabel("0.00E+00")
@@ -94,5 +94,8 @@ class ParamDock(QWidget):
 
     # Enabling or disabling editing
     def setEnabledParam(self, name: str, value: bool):
+        if name not in self.lineEdits or name not in self.pushButtons:
+            logging.warning(f"Cannot set enabled state for non-editable parameter {name!r}")
+            return
         self.lineEdits[name].setEnabled(value)
         self.pushButtons[name].setEnabled(value)

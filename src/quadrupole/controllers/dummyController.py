@@ -17,6 +17,7 @@ class DummyController(Controller):
                 self.value_name = param.name
             elif param.type == "dummy_out":
                 self.value_name_out = param.name
+        return True
 
     @staticmethod
     def getName():

@@ -344,6 +344,47 @@
      </item>
     </layout>
    </item>
+   <item>
+    <layout class="QHBoxLayout" name="repeatLayout">
+     <item>
+      <widget class="QLabel" name="repeatLabel">
+       <property name="text">
+        <string>Repeat:</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QSpinBox" name="repeatSpinBox">
+       <property name="minimum">
+        <number>1</number>
+       </property>
+       <property name="maximum">
+        <number>100000</number>
+       </property>
+       <property name="value">
+        <number>1</number>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="repeatTimesLabel">
+       <property name="text">
+        <string>times</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QCheckBox" name="repeatInfiniteCheckbox">
+       <property name="toolTip">
+        <string>Repeat the sweep/profile indefinitely until stopped manually</string>
+       </property>
+       <property name="text">
+        <string>Infinite (∞)</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
   </layout>
  </widget>
  <resources/>

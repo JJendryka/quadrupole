@@ -6,6 +6,7 @@ from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import QMainWindow
 
 from quadrupole.config import ParamConfig
+from quadrupole.customChart import parse_plot_type
 from quadrupole.executor import Executor
 from quadrupole.ui.main_window import Ui_MainWindow
 from quadrupole.utils import DataPacket, State
@@ -21,6 +22,7 @@ class Main(QMainWindow):
     sweepOneSetup = Signal(bool, str, float, float, int, bool)
     sweepTwoSetup = Signal(bool, str, float, float, int, bool)
     fileSweepSetup = Signal(bool, str)
+    repeatSetup = Signal(object)
 
     exited = Signal()
 
@@ -64,10 +66,29 @@ class Main(QMainWindow):
 
         # Setting up timeChart
         self.ui.timeChart.setup(self.params)
+        self.ui.timeChart.setPlotType(self._plotTypeFromDefaults("timeChart", self.ui.timeChart.defaultPlotType))
         # Setting up twoDChart
         self.ui.twoDChart.setup(self.params)
+        self.ui.twoDChart.setPlotType(self._plotTypeFromDefaults("twoDChart", self.ui.twoDChart.defaultPlotType))
         # Setting up threeDChart
         self.ui.threeDChart.setup(self.params)
+
+    def _plotTypeFromDefaults(self, chart_key: str, default: str) -> str:
+        """Plot type for a chart from ``defaults`` (see README).
+
+        Per-chart ``defaults.<chart_key>.plotType`` (or a plain string
+        ``defaults.<chart_key>``) wins over a global
+        ``defaults.plotType``; otherwise the chart's own default.
+        """
+        defaults = self.config.defaults
+        chart_cfg = defaults.get(chart_key)
+        if isinstance(chart_cfg, dict) and "plotType" in chart_cfg:
+            return parse_plot_type(chart_cfg["plotType"], default=default)
+        if isinstance(chart_cfg, str):
+            return parse_plot_type(chart_cfg, default=default)
+        if "plotType" in defaults:
+            return parse_plot_type(defaults["plotType"], default=default)
+        return parse_plot_type(default, default=default)
 
     def connectAll(self):
         self.ui.startButton.clicked.connect(self.startClicked)
@@ -89,6 +110,7 @@ class Main(QMainWindow):
         self.sweepOneSetup.connect(self.executor.sweepOneSet)
         self.sweepTwoSetup.connect(self.executor.sweepTwoSet)
         self.fileSweepSetup.connect(self.executor.fileSweepSet)
+        self.repeatSetup.connect(self.executor.repeatSet)
         self.enableDevicesChanged.connect(self.executor.enable)
 
         self.executor.exited.connect(self.executorThread.terminate)
@@ -165,6 +187,8 @@ class Main(QMainWindow):
                 self.fileSweepSetup.emit(True, self.ui.sweepWidget.ui.fileSweepLineEdit.text())
             else:
                 self.fileSweepSetup.emit(False, "")
+
+            self.repeatSetup.emit(self.ui.sweepWidget.getRepeatCount())
 
             if (
                 self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked()
@@ -249,21 +273,44 @@ class Main(QMainWindow):
 
     def setProgress(self, steps, timestamp):
         steps += 1
-        stepsMax = 1
-        stepsMax *= (
+        cycleLength = 1
+        cycleLength *= (
             self.ui.sweepWidget.ui.sweepOneStepsSpinbox.value()
             if self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked()
             else 1
         )
-        stepsMax *= (
+        cycleLength *= (
             self.ui.sweepWidget.ui.sweepTwoStepsSpinbox.value()
             if self.ui.sweepWidget.ui.sweepTwoCheckbox.isChecked()
             else 1
         )
-        stepsMax *= self.fileSweepSteps if self.ui.sweepWidget.ui.fileSweepCheckbox.isChecked() else 1
+        cycleLength *= self.fileSweepSteps if self.ui.sweepWidget.ui.fileSweepCheckbox.isChecked() else 1
 
-        self.ui.stepCountLabel.setText(f"{steps}/{stepsMax}")
-        seconds = int(timestamp / steps * (stepsMax - steps))
+        repeatCount = self.ui.sweepWidget.getRepeatCount()
+        hasCycle = (
+            self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked() or self.ui.sweepWidget.ui.fileSweepCheckbox.isChecked()
+        )
+
+        if hasCycle and repeatCount is None:
+            # Infinite repetition: progress within the current cycle.
+            cycle = (steps - 1) // cycleLength
+            stepInCycle = (steps - 1) % cycleLength + 1
+            self.ui.stepCountLabel.setText(f"{stepInCycle}/{cycleLength} (cycle {cycle + 1}, ∞)")
+            seconds = int(timestamp / steps * (cycleLength - stepInCycle))
+            progress = stepInCycle / cycleLength * 100
+        elif hasCycle:
+            assert repeatCount is not None
+            stepsMax = cycleLength * repeatCount
+            self.ui.stepCountLabel.setText(f"{steps}/{stepsMax}")
+            seconds = int(timestamp / steps * (stepsMax - steps))
+            progress = steps / stepsMax * 100
+        else:
+            # No sweep/profile: continuous measurement, as before.
+            stepsMax = cycleLength
+            self.ui.stepCountLabel.setText(f"{steps}/{stepsMax}")
+            seconds = int(timestamp / steps * (stepsMax - steps)) if stepsMax > steps else 0
+            progress = steps / stepsMax * 100 if stepsMax else 0
+
         seconds_left = seconds % 60
         minutes = seconds // 60
         minutes_left = minutes % 60
@@ -271,7 +318,7 @@ class Main(QMainWindow):
 
         self.ui.timeLeftLabel.setText(f"{hours}:{minutes_left}:{seconds_left}")
 
-        self.ui.progressBar.setValue(steps / stepsMax * 100)
+        self.ui.progressBar.setValue(progress)
 
     def sweepFileSelected(self, filename):
         old = self.fileSweepParams

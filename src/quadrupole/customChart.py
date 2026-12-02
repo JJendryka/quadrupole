@@ -1,7 +1,15 @@
 import logging
 from typing import Any
 
-from PySide6.QtCharts import QChart, QChartView, QLineSeries, QLogValueAxis, QValueAxis, QXYSeries
+from PySide6.QtCharts import (
+    QChart,
+    QChartView,
+    QLineSeries,
+    QLogValueAxis,
+    QScatterSeries,
+    QValueAxis,
+    QXYSeries,
+)
 from PySide6.QtCore import QMargins, Qt, Signal, Slot
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QWidget
@@ -9,8 +17,47 @@ from PySide6.QtWidgets import QCheckBox, QWidget
 from quadrupole.config import ParamConfig
 from quadrupole.utils import FLOAT_VALIDATOR, DataPacket
 
+# Canonical plot types and their accepted aliases (config + UI).
+PLOT_TYPES = ("lines", "points", "both")
+PLOT_TYPE_ALIASES = {
+    "line": "lines",
+    "lines": "lines",
+    "point": "points",
+    "points": "points",
+    "scatter": "points",
+    "both": "both",
+    "line+points": "both",
+    "lines+points": "both",
+    "lines + points": "both",
+    "line + points": "both",
+}
+# Display text for each canonical plot type (used in the combobox).
+PLOT_TYPE_LABELS = {"lines": "Lines", "points": "Points", "both": "Lines + Points"}
+
+
+def parse_plot_type(value: Any, default: str = "lines") -> str:
+    """Normalise a plot-type value to ``"lines"``, ``"points"`` or ``"both"``.
+
+    Accepts the canonical names plus aliases such as ``"line"``,
+    ``"scatter"`` or ``"lines+points"`` (case-insensitive). Unknown
+    values fall back to ``default`` (itself normalised) and are logged.
+    """
+    if isinstance(value, str):
+        normalised = PLOT_TYPE_ALIASES.get(value.strip().lower())
+        if normalised is not None:
+            return normalised
+    logging.warning(f"Invalid plot type {value!r}; falling back to {default!r}")
+    fallback = PLOT_TYPE_ALIASES.get(str(default).strip().lower(), "lines")
+    return fallback
+
 
 class CustomChart(QWidget):
+    # Default plot type for this chart; subclasses override to preserve
+    # their historical behaviour (time chart: lines, 2D chart: points).
+    defaultPlotType = "lines"
+    # Marker size for the points (scatter) series.
+    markerSize = 8
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.chart = QChart()
@@ -20,7 +67,14 @@ class CustomChart(QWidget):
         self.ui: Any = None
         self.setupUi()
 
-        self.series: dict[str, QXYSeries] = {}
+        self.plotType: str = parse_plot_type(self.defaultPlotType)
+        # One line series and one scatter series per parameter, kept in
+        # sync so the plot type can be switched live (including "both")
+        # without losing data. ``self.series`` is kept as an alias of
+        # ``lineSeries`` for backwards compatibility.
+        self.lineSeries: dict[str, QLineSeries] = {}
+        self.scatterSeries: dict[str, QScatterSeries] = {}
+        self.series: dict[str, QLineSeries] = self.lineSeries
 
         self.xAxis: QValueAxis | QLogValueAxis = QValueAxis()
         self.yAxis: QValueAxis | QLogValueAxis = QValueAxis()
@@ -76,21 +130,26 @@ class CustomChart(QWidget):
     def setup(self, params: dict[str, ParamConfig]):
         self.params = params
         for identifier, param in params.items():
-            # Creating a series for each parameter
-            self.series[identifier] = self.createSeries()
-            self.chart.addSeries(self.series[identifier])
-            self.series[identifier].attachAxis(self.xAxis)
-            self.series[identifier].setUseOpenGL(True)
-            self.series[identifier].attachAxis(self.yAxis)
-            self.series[identifier].setName(param.name or "")
-            self.series[identifier].setVisible(False)
+            # Creating a line and a scatter series for each parameter,
+            # kept in sync so the plot type can be switched live.
+            line = self.createLineSeries()
+            scatter = self.createScatterSeries()
+            self.lineSeries[identifier] = line
+            self.scatterSeries[identifier] = scatter
+            for series in (line, scatter):
+                self.chart.addSeries(series)
+                series.attachAxis(self.xAxis)
+                series.setUseOpenGL(True)
+                series.attachAxis(self.yAxis)
+                series.setName(param.display_name)
+                series.setVisible(False)
+            # Same colour for both series of a parameter.
+            scatter.setColor(line.color())
 
             # Creating checkboxes for parameters
-            self.checkboxes[identifier] = QCheckBox(param.name or "")
+            self.checkboxes[identifier] = QCheckBox(param.display_name)
             self.ui.checkboxLayout.addWidget(self.checkboxes[identifier])
-            self.checkboxes[identifier].setStyleSheet(
-                "QCheckBox {background-color:" + self.series[identifier].color().name() + "}"
-            )
+            self.checkboxes[identifier].setStyleSheet("QCheckBox {background-color:" + line.color().name() + "}")
             # Bind identifier as a default arg so the lambda captures this iteration's value.
             self.checkboxes[identifier].clicked.connect(
                 lambda value, identifier=identifier: self.checkboxClicked(identifier, value)
@@ -110,10 +169,79 @@ class CustomChart(QWidget):
         self.ui.logXAxisCheckbox.stateChanged.connect(self.setLogXAxis)
         self.ui.logYAxisCheckbox.stateChanged.connect(self.setLogYAxis)
 
+        # Plot-type combobox (present in the time and 2D chart UIs).
+        plot_type_combobox = getattr(self.ui, "plotTypeCombobox", None)
+        if plot_type_combobox is not None:
+            # Ensure each item carries its canonical plot type as data.
+            for index in range(plot_type_combobox.count()):
+                if plot_type_combobox.itemData(index) is None:
+                    plot_type_combobox.setItemData(
+                        index, parse_plot_type(plot_type_combobox.itemText(index), default=self.plotType)
+                    )
+            plot_type_combobox.currentIndexChanged.connect(self._plotTypeComboboxChanged)
+            self._syncPlotTypeCombobox()
+
         logging.debug("Setup complete")
 
-    def createSeries(self) -> QXYSeries:
+    def createLineSeries(self) -> QLineSeries:
         return QLineSeries()
+
+    def createScatterSeries(self) -> QScatterSeries:
+        series = QScatterSeries()
+        series.setMarkerSize(self.markerSize)
+        return series
+
+    def createSeries(self) -> QXYSeries:
+        """Backwards-compatible alias: the line series for a parameter."""
+        return self.createLineSeries()
+
+    def _allSeries(self) -> list[QXYSeries]:
+        return [*self.lineSeries.values(), *self.scatterSeries.values()]
+
+    def appendPoint(self, identifier: str, x: float, y: float) -> None:
+        """Append a point to both series of a parameter (keeps them in sync)."""
+        if identifier in self.lineSeries:
+            self.lineSeries[identifier].append(x, y)
+        if identifier in self.scatterSeries:
+            self.scatterSeries[identifier].append(x, y)
+
+    def getPlotType(self) -> str:
+        return self.plotType
+
+    def setPlotType(self, plot_type: Any) -> None:
+        """Switch between ``"lines"``, ``"points"`` and ``"both"`` live."""
+        self.plotType = parse_plot_type(plot_type, default=self.plotType)
+        logging.debug(f"Setting plot type to {self.plotType}")
+        self._syncPlotTypeCombobox()
+        for identifier in self.params:
+            self._updateSeriesVisibility(identifier)
+
+    def _plotTypeComboboxChanged(self, _index: int) -> None:
+        combobox = getattr(self.ui, "plotTypeCombobox", None)
+        if combobox is None:
+            return
+        data = combobox.currentData()
+        self.setPlotType(data if data is not None else combobox.currentText())
+
+    def _syncPlotTypeCombobox(self) -> None:
+        combobox = getattr(self.ui, "plotTypeCombobox", None)
+        if combobox is None:
+            return
+        index = combobox.findData(self.plotType)
+        if index == -1:
+            index = combobox.findText(PLOT_TYPE_LABELS.get(self.plotType, ""))
+        if index != -1 and combobox.currentIndex() != index:
+            combobox.blockSignals(True)
+            combobox.setCurrentIndex(index)
+            combobox.blockSignals(False)
+
+    def _updateSeriesVisibility(self, identifier: str) -> None:
+        checkbox = self.checkboxes.get(identifier)
+        checked = checkbox.isChecked() if checkbox is not None else False
+        if identifier in self.lineSeries:
+            self.lineSeries[identifier].setVisible(checked and self.plotType in ("lines", "both"))
+        if identifier in self.scatterSeries:
+            self.scatterSeries[identifier].setVisible(checked and self.plotType in ("points", "both"))
 
     def addData(self, packet: DataPacket):
         # Saving timestamps
@@ -130,11 +258,11 @@ class CustomChart(QWidget):
         self.scale()
 
     def checkboxClicked(self, param, value):
-        self.series[param].setVisible(value)
+        self._updateSeriesVisibility(param)
         self.scale()
 
     def clear(self):
-        for series in self.series.values():
+        for series in self._allSeries():
             series.clear()
         for k in self.data.keys():
             self.data[k] = []
@@ -191,7 +319,7 @@ class CustomChart(QWidget):
         self.is_x_log = is_log
         logging.debug(f"Setting x axis to {'log' if is_log else 'linear'}")
 
-        for series in self.series.values():
+        for series in self._allSeries():
             series.detachAxis(self.xAxis)
         self.chart.removeAxis(self.xAxis)
 
@@ -203,7 +331,7 @@ class CustomChart(QWidget):
         self.xAxis.setLabelFormat("%.2e")
 
         self.chart.addAxis(self.xAxis, Qt.AlignmentFlag.AlignBottom)
-        for series in self.series.values():
+        for series in self._allSeries():
             series.attachAxis(self.xAxis)
 
         self.updateXRange()
@@ -212,7 +340,7 @@ class CustomChart(QWidget):
         self.is_y_log = is_log
         logging.debug(f"Setting y axis to {'log' if is_log else 'linear'}")
 
-        for series in self.series.values():
+        for series in self._allSeries():
             series.detachAxis(self.yAxis)
         self.chart.removeAxis(self.yAxis)
 
@@ -224,7 +352,7 @@ class CustomChart(QWidget):
         self.yAxis.setLabelFormat("%.2e")
 
         self.chart.addAxis(self.yAxis, Qt.AlignmentFlag.AlignLeft)
-        for series in self.series.values():
+        for series in self._allSeries():
             series.attachAxis(self.yAxis)
 
         self.updateYRange()

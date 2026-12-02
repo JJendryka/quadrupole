@@ -1,8 +1,15 @@
 {
     "name": "Dummy test config",
-    "uses_a": true,
-    "uses_b": true,
+    "virtual_params": [
+        { "name": "a", "default": 0, "unit": "-" },
+        { "name": "b", "default": 0, "unit": "-" }
+    ],
     "defaults": {
+        "delay": 0.1,
+        "sweepDelay": 0,
+        "repeat": 1,
+        "timeChart": { "plotType": "lines" },
+        "twoDChart": { "plotType": "points" },
         "sweepOne": {
             "enabled": true,
             "param": "a",

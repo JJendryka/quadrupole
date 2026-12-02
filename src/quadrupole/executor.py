@@ -7,7 +7,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
-from quadrupole.config import Config, ControllerConfig, ParamConfig
+from quadrupole.config import Config, ControllerConfig, ParamConfig, parse_repeat_count
 from quadrupole.controllers import discover_controllers
 from quadrupole.controllers.controller import Controller
 from quadrupole.utils import DataPacket
@@ -29,6 +29,8 @@ class Executor(QObject):
         self.params: dict[str, ParamConfig] = {}
         self.timer: QTimer | None = None
         self.delay = 0.1
+        # Extra pause before each 1D sweep (see loop()).
+        self.sweepDelay = 0.0
         self.counter = 0
         self.startTime = time.time()
         self.paramValues: dict[str, float | None] = {}
@@ -57,19 +59,143 @@ class Executor(QObject):
         self.fileSweepData: dict[str, list[float]] = {}
         self.fileSweepSteps: int = 0
 
+        # How many times the same sweep/profile configuration is
+        # repeated: ``int >= 1`` for a finite count, ``None`` for
+        # infinite repetition (until stopped manually). Defaults to
+        # the config value (``defaults.repeat``), normally ``1``.
+        # The GUI overrides it via :meth:`repeatSet` on every start.
+        self.repeatCount: int | None = getattr(config, "repeat_count", 1)
+
         self.sweepTwoValue = 0
 
-        self.a = 0
-        self.b = 0
-        self.c = 0
-        self.d = 0
+        # Current values of the virtual parameters declared in the
+        # config (``virtual_params``), keyed by their configured name.
+        # Replaces the former fixed ``self.a`` .. ``self.d`` attributes.
+        self.virtualValues: dict[str, float] = {}
+        # Virtual param names already reported as colliding with a
+        # controller param, so re-calling _addVirtualParams() (e.g.
+        # from addController) does not log the same error repeatedly.
+        self._omittedVirtualParams: set[str] = set()
         self.depending: list[str] = []
 
         for controller in self.config.controllers:
             for param in controller.params:
                 assert param.name is not None
+                if param.name in self.params:
+                    logging.error(f"Omitting duplicate parameter {param.name!r}")
+                    continue
                 self.params[param.name] = param
                 self.paramValues[param.name] = None
+
+        self._addVirtualParams()
+        self._addDelayParam()
+
+    # -- virtual parameters -------------------------------------------------
+
+    def _addVirtualParams(self) -> None:
+        """Register every virtual parameter from the config in ``self.params``.
+
+        Idempotent: re-calling this (e.g. the safeguard call in
+        :meth:`addController`, once per connected controller) silently
+        skips virtual parameters that are already registered, mirroring
+        :meth:`_addDelayParam`. Only a genuine collision with a
+        non-virtual (controller) parameter is logged, and only once.
+        """
+        # Tolerate instances created without __init__ having run the
+        # full setup (e.g. unpickling); normally set in __init__.
+        omitted = getattr(self, "_omittedVirtualParams", None)
+        if omitted is None:
+            omitted = self._omittedVirtualParams = set()
+        for virtual in getattr(self.config, "virtual_params", []) or []:
+            if virtual.name in self.virtualValues:
+                continue
+            if virtual.name in self.params:
+                if virtual.name not in omitted:
+                    omitted.add(virtual.name)
+                    logging.error(f"Omitting virtual param {virtual.name!r}: name already in use")
+                continue
+            param = virtual.to_param_config()
+            assert param.name is not None
+            self.params[param.name] = param
+            self.virtualValues[param.name] = float(param.default or 0)
+
+    def _addDelayParam(self) -> None:
+        """Register the built-in editable Delay parameters (once).
+
+        ``Delay`` is the per-step pause applied before every
+        measurement. ``Sweep Delay`` is an additional pause applied
+        before each 1D sweep (see :meth:`loop`); it defaults to ``0``
+        so existing configs are unaffected unless it is set.
+        """
+        if "Delay" not in self.params:
+            delay = ParamConfig()
+            delay.name = "Delay"
+            delay.unit = "s"
+            delay.editable = True
+            delay.default = self.config.defaults.get("delay", 0.1)
+            delay.min = 0
+            self.params["Delay"] = delay
+
+        if "Sweep Delay" not in self.params:
+            sweep_delay = ParamConfig()
+            sweep_delay.name = "Sweep Delay"
+            sweep_delay.unit = "s"
+            sweep_delay.editable = True
+            sweep_delay.default = self.config.defaults.get("sweepDelay", self.config.defaults.get("sweep_delay", 0))
+            sweep_delay.min = 0
+            self.params["Sweep Delay"] = sweep_delay
+
+    def _evalContext(self, x: float) -> dict[str, float]:
+        """Variables available to ``eval_set`` / ``eval_get`` expressions."""
+        return {"x": x, **self.virtualValues}
+
+    def _evalExpression(self, expression: str, x: float) -> float:
+        """Evaluate an ``eval_set`` / ``eval_get`` expression safely.
+
+        Only a small set of builtins is available; on any error the
+        original value ``x`` is returned and the error is logged
+        instead of crashing the measurement loop.
+        """
+        safe_builtins = {"abs": abs, "min": min, "max": max, "round": round}
+        try:
+            return float(eval(expression, {"__builtins__": safe_builtins}, self._evalContext(x)))
+        except Exception:
+            logging.exception(f"Failed to evaluate expression {expression!r}")
+            return x
+
+    # Backwards-compatible aliases for the former fixed a/b/c/d attributes.
+    # They only exist if a virtual parameter with that name is configured.
+    @property
+    def a(self) -> float:
+        return self.virtualValues.get("a", 0)
+
+    @a.setter
+    def a(self, value: float) -> None:
+        self.virtualValues["a"] = value
+
+    @property
+    def b(self) -> float:
+        return self.virtualValues.get("b", 0)
+
+    @b.setter
+    def b(self, value: float) -> None:
+        self.virtualValues["b"] = value
+
+    @property
+    def c(self) -> float:
+        return self.virtualValues.get("c", 0)
+
+    @c.setter
+    def c(self, value: float) -> None:
+        self.virtualValues["c"] = value
+
+    @property
+    def d(self) -> float:
+        return self.virtualValues.get("d", 0)
+
+    @d.setter
+    def d(self, value: float) -> None:
+        self.virtualValues["d"] = value
 
     def initControllers(self) -> None:
         self.controllerTemplates = discover_controllers()
@@ -112,7 +238,13 @@ class Executor(QObject):
             for param in config.params:
                 assert param.name is not None
                 assert param.type is not None
+                if param.name not in self.params:
+                    logging.error(f"Omitting unknown parameter {param.name!r} for {config.type}")
+                    continue
                 # Assosiate name of param with controller
+                if param.name in self.controllers:
+                    logging.error(f"Duplicate parameter {param.name!r}; keeping first controller")
+                    continue
                 self.controllers[param.name] = controller
 
                 # Set whether editable in its paramConfig
@@ -149,48 +281,17 @@ class Executor(QObject):
                             logging.warning(f"No param type: {param.type} in maxDict for {config.type}")
                             self.params[param.name].max = 1e99
 
-                if param.depending:
+                if param.depending and param.name not in self.depending:
                     self.depending.append(param.name)
 
         else:
             logging.error(f'"{config.type}" controller did not connect')
 
-        assert self.config.json is not None
-        # Add delay param so that it can be editable
-        self.params["Delay"] = ParamConfig()
-        self.params["Delay"].name = "Delay"
-        self.params["Delay"].unit = "s"
-        self.params["Delay"].editable = True
-        self.params["Delay"].default = self.config.defaults.get("delay", 0.1)
-        self.params["Delay"].min = 0
-
-        if self.config.json.get("uses_a", False):
-            self.params["a"] = ParamConfig()
-            self.params["a"].name = "a"
-            self.params["a"].unit = "-"
-            self.params["a"].editable = True
-            self.params["a"].default = self.config.defaults.get("a", 0)
-
-        if self.config.json.get("uses_b", False):
-            self.params["b"] = ParamConfig()
-            self.params["b"].name = "b"
-            self.params["b"].unit = "-"
-            self.params["b"].editable = True
-            self.params["b"].default = self.config.defaults.get("b", 0)
-
-        if self.config.json.get("uses_c", False):
-            self.params["c"] = ParamConfig()
-            self.params["c"].name = "c"
-            self.params["c"].unit = "-"
-            self.params["c"].editable = True
-            self.params["c"].default = self.config.defaults.get("c", 0)
-
-        if self.config.json.get("uses_d", False):
-            self.params["d"] = ParamConfig()
-            self.params["d"].name = "d"
-            self.params["d"].unit = "-"
-            self.params["d"].editable = True
-            self.params["d"].default = self.config.defaults.get("d", 0)
+        # Delay and virtual parameters are registered once in __init__;
+        # these are no-op safeguards in case addController is called
+        # before/without that registration.
+        self._addDelayParam()
+        self._addVirtualParams()
 
     @Slot()
     def connectControllers(self):
@@ -208,6 +309,32 @@ class Executor(QObject):
 
         self.controllersConnected.emit(self.params)
 
+    def _cycleLength(self) -> int:
+        """Number of steps in one sweep/profile cycle, or 0 if none.
+
+        Mirrors the stopping priority in :meth:`loop`: a 1D/2D sweep
+        takes precedence over a file sweep (the GUI makes them
+        mutually exclusive). ``0`` means continuous measurement with
+        no natural cycle, in which case repetition does not apply.
+        """
+        if self.sweepOneEnabled and self.sweepOneSteps > 0:
+            if self.sweepTwoEnabled and self.sweepTwoSteps > 0:
+                return self.sweepOneSteps * self.sweepTwoSteps
+            return self.sweepOneSteps
+        if self.fileSweepEnabled and self.fileSweepSteps > 0:
+            return self.fileSweepSteps
+        return 0
+
+    def _stepInCycle(self) -> int:
+        """Index of the current step within the current cycle."""
+        cycle_length = self._cycleLength()
+        return self.counter % cycle_length if cycle_length > 0 else self.counter
+
+    def _cycleIndex(self) -> int:
+        """Index (0-based) of the current repetition cycle."""
+        cycle_length = self._cycleLength()
+        return self.counter // cycle_length if cycle_length > 0 else 0
+
     def loop(self):
         assert self.timer is not None
         self.timer.stop()
@@ -216,6 +343,20 @@ class Executor(QObject):
 
         if self.file is None:
             self.openFile()
+
+        # Extra pause before each 1D sweep: at the start of the
+        # measurement (counter == 0) and between the inner sweeps
+        # of a 2D sweep (counter is a multiple of sweepOneSteps).
+        # Applied after setParameters() so the first value of the
+        # sweep has time to settle before it is measured.
+        if (
+            self.sweepOneEnabled
+            and self.sweepOneSteps > 0
+            and self.counter % self.sweepOneSteps == 0
+            and self.sweepDelay > 0
+        ):
+            logging.debug(f"Sweep Delay: sleeping {self.sweepDelay}s before 1D sweep at step {self.counter}")
+            time.sleep(self.sweepDelay)
 
         time.sleep(self.delay)
         packet = DataPacket(time.time() - self.startTime, self.counter)
@@ -233,56 +374,60 @@ class Executor(QObject):
         self.measured.emit(packet)
         self.counter += 1
 
-        if self.sweepTwoEnabled:
-            if self.counter % self.sweepOneSteps == 0:
-                assert self.file is not None
+        cycle_length = self._cycleLength()
+
+        # Close the current file at each inner-sweep boundary of a
+        # 2D sweep (one file per inner sweep), and at each cycle
+        # boundary otherwise (one file per repetition).
+        if self.sweepTwoEnabled and self.sweepOneEnabled and self.sweepOneSteps > 0:
+            if self.counter % self.sweepOneSteps == 0 and self.file is not None:
                 self.file.close()
                 self.file = None
+        elif cycle_length > 0 and self.counter % cycle_length == 0 and self.file is not None:
+            self.file.close()
+            self.file = None
 
-        # Handle stopping
-        if self.sweepTwoEnabled and self.sweepOneEnabled:
-            if self.counter == self.sweepOneSteps * self.sweepTwoSteps:
-                self.stop()
-            else:
-                self.timer.start()
-        elif self.sweepOneEnabled:
-            if self.counter == self.sweepOneSteps:
-                self.stop()
-            else:
-                self.timer.start()
-        elif self.fileSweepEnabled:
-            if self.counter == self.fileSweepSteps:
-                self.stop()
-            else:
-                self.timer.start()
+        # Handle stopping: stop after ``repeatCount`` full cycles
+        # (never, when repeating infinitely). With no sweep/profile
+        # there is no cycle, so measurement runs until stopped
+        # manually, as before.
+        if cycle_length > 0 and self.repeatCount is not None and self.counter >= cycle_length * self.repeatCount:
+            self.stop()
         else:
+            if cycle_length > 0 and self.counter % cycle_length == 0:
+                logging.info(
+                    f"Repeat cycle {self._cycleIndex() + 1}"
+                    + (f" of {self.repeatCount}" if self.repeatCount is not None else " (infinite)")
+                )
             self.timer.start()
 
     def read(self, param: str) -> float:
         if param == "Delay":
             return self.delay
-        if param == "a":
-            return self.a
-        if param == "b":
-            return self.b
-        if param == "c":
-            return self.c
-        if param == "d":
-            return self.d
+        if param == "Sweep Delay":
+            return self.sweepDelay
+        if param in self.virtualValues:
+            return self.virtualValues[param]
+        if param not in self.controllers or param not in self.params:
+            logging.error(f"Cannot read unknown parameter {param!r}")
+            return 0.0
         value = self.controllers[param].read(param)
         eval_get = self.params[param].eval_get
         if eval_get is not None:
-            print(value, self.a)
-            value = eval(eval_get, {}, {"x": value, "a": self.a, "b": self.b, "c": self.c, "d": self.d})
+            value = self._evalExpression(eval_get, value)
         return value
 
     def setParameters(self) -> None:
-        sweepOneIndex = self.counter % self.sweepOneSteps
-        sweepTwoIndex = self.counter // self.sweepOneSteps
+        # Indices are computed within the current cycle so that the
+        # same sweep/profile values are replayed on every repetition.
+        step = self._stepInCycle()
+        sweepOneIndex = step % self.sweepOneSteps if self.sweepOneSteps > 0 else 0
+        sweepTwoIndex = step // self.sweepOneSteps if self.sweepOneSteps > 0 else 0
 
         if self.sweepOneEnabled:
-            value = 0
-            if self.sweepOneLog:
+            if self.sweepOneSteps <= 1:
+                value = self.sweepOneMin
+            elif self.sweepOneLog:
                 value = self.sweepOneMin * (self.sweepOneMax / self.sweepOneMin) ** (
                     sweepOneIndex / (self.sweepOneSteps - 1)
                 )
@@ -294,8 +439,9 @@ class Executor(QObject):
             self.adjust(self.sweepOneParam, value)
 
         if self.sweepTwoEnabled:
-            value = 0
-            if self.sweepTwoLog:
+            if self.sweepTwoSteps <= 1:
+                value = self.sweepTwoMin
+            elif self.sweepTwoLog:
                 value = self.sweepTwoMin * (self.sweepTwoMax / self.sweepTwoMin) ** (
                     sweepTwoIndex / (self.sweepTwoSteps - 1)
                 )
@@ -309,7 +455,8 @@ class Executor(QObject):
 
         if self.fileSweepEnabled:
             for param, values in self.fileSweepData.items():
-                self.adjust(param, values[self.counter])
+                if 0 <= step < len(values):
+                    self.adjust(param, values[step])
 
         for param in self.depending:
             param_value = self.paramValues[param]
@@ -319,34 +466,45 @@ class Executor(QObject):
     @Slot(str, float)
     def adjust(self, param: str, value: float) -> None:
         if param == "Delay":
-            self.delay = value
-        elif param == "a":
-            self.a = value
-        elif param == "b":
-            self.b = value
-        elif param == "c":
-            self.c = value
-        elif param == "d":
-            self.d = value
-        else:
-            self.paramValues[param] = value
+            self.delay = max(0.0, value)
+            return
+        if param == "Sweep Delay":
+            self.sweepDelay = max(0.0, value)
+            return
+        if param in self.virtualValues:
+            # Clamp virtual parameters to their configured limits, if any.
+            cfg = self.params.get(param)
+            if cfg is not None:
+                if cfg.min is not None and value < cfg.min:
+                    value = cfg.min
+                    logging.warning(f"Minimal value for {param} exceeded")
+                if cfg.max is not None and value > cfg.max:
+                    value = cfg.max
+                    logging.warning(f"Maximal value for {param} exceeded")
+            self.virtualValues[param] = value
+            return
+        if param not in self.controllers or param not in self.params:
+            logging.error(f"Cannot adjust unknown parameter {param!r}")
+            return
 
-            # Evaluate custom expression
-            eval_set = self.params[param].eval_set
-            if eval_set is not None:
-                value = eval(eval_set, {}, {"x": value, "a": self.a, "b": self.b, "c": self.c, "d": self.d})
+        self.paramValues[param] = value
 
-            # Check safety margins
-            param_min = self.params[param].min
-            if param_min is not None and value < param_min:
-                value = param_min
-                logging.warning(f"Minimal value for {param} exceeded")
-            param_max = self.params[param].max
-            if param_max is not None and value > param_max:
-                value = param_max
-                logging.warning(f"Maximal value for {param} exceeded")
+        # Evaluate custom expression
+        eval_set = self.params[param].eval_set
+        if eval_set is not None:
+            value = self._evalExpression(eval_set, value)
 
-            self.controllers[param].adjust(param, value)
+        # Check safety margins
+        param_min = self.params[param].min
+        if param_min is not None and value < param_min:
+            value = param_min
+            logging.warning(f"Minimal value for {param} exceeded")
+        param_max = self.params[param].max
+        if param_max is not None and value > param_max:
+            value = param_max
+            logging.warning(f"Maximal value for {param} exceeded")
+
+        self.controllers[param].adjust(param, value)
 
     @Slot(str, str)
     def start(self, title, comment) -> None:
@@ -382,6 +540,9 @@ class Executor(QObject):
     def exit(self):
         assert self.timer is not None
         self.timer.stop()
+        if self.file is not None:
+            self.file.close()
+            self.file = None
         self.exited.emit()
 
     @Slot(bool, str, float, float, int, bool)
@@ -418,35 +579,68 @@ class Executor(QObject):
         self.sweepTwoSteps = steps
         self.sweepTwoLog = log
 
+    @Slot(object)
+    def repeatSet(self, count: object = 1) -> None:
+        """Set how many times the sweep/profile is repeated.
+
+        ``count`` is normalised with :func:`parse_repeat_count`, so
+        ``None`` (and ``0``, ``"infinity"``, …) means infinite
+        repetition and any ``int >= 1`` a finite number of cycles.
+        """
+        self.repeatCount = parse_repeat_count(count)
+        logging.info("Repeat set to " + ("infinite" if self.repeatCount is None else f"{self.repeatCount} time(s)"))
+
     @Slot(bool, str)
     def fileSweepSet(self, enabled: bool, filename: str):
         self.fileSweepEnabled = enabled
         self.fileSweepName = filename
+        self.fileSweepData = {}
+        self.fileSweepSteps = 0
 
         if enabled:
-            with open(filename, encoding="utf-8-sig") as f:
-                reader = csv.reader(f, skipinitialspace=True, dialect="excel")
-                header = next(reader)
+            try:
+                with open(filename, encoding="utf-8-sig") as f:
+                    reader = csv.reader(f, skipinitialspace=True, dialect="excel")
+                    header = next(reader, None)
+                    if header is None:
+                        logging.error(f"File sweep file is empty: {filename}")
+                        self.fileSweepEnabled = False
+                        return
 
-                # Read in header as list of parameter ID's
-                list_of_params = []
-                for name in header:
-                    param = next((param for param in self.params.values() if param.name == name), None)
-                    if param is not None and param.name is not None:
-                        list_of_params.append(param.name)
-                    else:
-                        logging.error(f'No param named "{name}" found')
+                    # Read in header as list of parameter ID's
+                    list_of_params = []
+                    for name in header:
+                        param = next((param for param in self.params.values() if param.name == name), None)
+                        if param is not None and param.name is not None:
+                            list_of_params.append(param.name)
+                        else:
+                            logging.error(f'No param named "{name}" found')
 
-                # Create empty list for each parameter
-                for param in list_of_params:
-                    self.fileSweepData[param] = []
+                    if not list_of_params:
+                        logging.error(f"No valid parameters in file sweep file: {filename}")
+                        self.fileSweepEnabled = False
+                        return
 
-                # Fill in values for parameters and count rows
-                self.fileSweepSteps = 0
-                for row in reader:
-                    self.fileSweepSteps += 1
-                    for index, value in enumerate(row):
-                        self.fileSweepData[list_of_params[index]].append(float(value))
+                    # Create empty list for each parameter
+                    for param in list_of_params:
+                        self.fileSweepData[param] = []
+
+                    # Fill in values for parameters and count rows
+                    for row in reader:
+                        if len(row) < len(list_of_params):
+                            logging.error(f"Skipping short row in file sweep file: {row!r}")
+                            continue
+                        try:
+                            values = [float(value) for value in row[: len(list_of_params)]]
+                        except ValueError:
+                            logging.error(f"Skipping non-numeric row in file sweep file: {row!r}")
+                            continue
+                        self.fileSweepSteps += 1
+                        for index, value in enumerate(values):
+                            self.fileSweepData[list_of_params[index]].append(value)
+            except OSError:
+                logging.exception(f"Couldn't load file sweep file: {filename}")
+                self.fileSweepEnabled = False
 
     def openFile(self):
         os.makedirs("data", exist_ok=True)
@@ -455,35 +649,23 @@ class Executor(QObject):
         if self.sweepTwoEnabled:
             val = (f"{self.sweepTwoValue:.2E}").replace(".", "dot")
 
+        # Sanitise the user-supplied title so it cannot escape data/
+        # or create subdirectories via path separators.
+        safe_title = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in (self.title or ""))
+
+        # File index distinguishes inner sweeps (2D) and repetitions:
+        # for a 1D/2D sweep it is the inner-sweep index, otherwise
+        # (file sweep / continuous) the cycle index.
+        if self.sweepOneEnabled and self.sweepOneSteps > 0:
+            file_index = self.counter // self.sweepOneSteps
+        else:
+            file_index = self._cycleIndex()
+
         count = 0
-        name = (
-            "data/"
-            + t
-            + "-"
-            + str(count)
-            + "-"
-            + (self.title or "")
-            + "-"
-            + str(self.counter // self.sweepOneSteps)
-            + "-"
-            + val
-            + ".csv"
-        )
+        name = f"data/{t}-{count}-{safe_title}-{file_index}-{val}.csv"
         while os.path.isfile(name):
             count += 1
-            name = (
-                "data/"
-                + t
-                + "-"
-                + str(count)
-                + "-"
-                + (self.title or "")
-                + "-"
-                + str(self.counter // self.sweepOneSteps)
-                + "-"
-                + val
-                + ".csv"
-            )
+            name = f"data/{t}-{count}-{safe_title}-{file_index}-{val}.csv"
 
         self.file = open(name, "w+")
 

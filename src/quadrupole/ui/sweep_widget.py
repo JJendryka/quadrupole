@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'sweep_widget.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.3.1
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -31,7 +31,7 @@ class Ui_sweepWidget(object):
         self.gridLayout.setObjectName(u"gridLayout")
         self.sweepOneStepsLabel = QLabel(sweepWidget)
         self.sweepOneStepsLabel.setObjectName(u"sweepOneStepsLabel")
-        sizePolicy = QSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.sweepOneStepsLabel.sizePolicy().hasHeightForWidth())
@@ -43,7 +43,7 @@ class Ui_sweepWidget(object):
         self.sweepTwoCheckbox = QCheckBox(sweepWidget)
         self.sweepTwoCheckbox.setObjectName(u"sweepTwoCheckbox")
         self.sweepTwoCheckbox.setEnabled(False)
-        sizePolicy1 = QSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        sizePolicy1 = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         sizePolicy1.setHorizontalStretch(0)
         sizePolicy1.setVerticalStretch(0)
         sizePolicy1.setHeightForWidth(self.sweepTwoCheckbox.sizePolicy().hasHeightForWidth())
@@ -237,6 +237,34 @@ class Ui_sweepWidget(object):
 
         self.verticalLayout.addLayout(self.horizontalLayout)
 
+        self.repeatLayout = QHBoxLayout()
+        self.repeatLayout.setObjectName(u"repeatLayout")
+        self.repeatLabel = QLabel(sweepWidget)
+        self.repeatLabel.setObjectName(u"repeatLabel")
+
+        self.repeatLayout.addWidget(self.repeatLabel)
+
+        self.repeatSpinBox = QSpinBox(sweepWidget)
+        self.repeatSpinBox.setObjectName(u"repeatSpinBox")
+        self.repeatSpinBox.setMinimum(1)
+        self.repeatSpinBox.setMaximum(100000)
+        self.repeatSpinBox.setValue(1)
+
+        self.repeatLayout.addWidget(self.repeatSpinBox)
+
+        self.repeatTimesLabel = QLabel(sweepWidget)
+        self.repeatTimesLabel.setObjectName(u"repeatTimesLabel")
+
+        self.repeatLayout.addWidget(self.repeatTimesLabel)
+
+        self.repeatInfiniteCheckbox = QCheckBox(sweepWidget)
+        self.repeatInfiniteCheckbox.setObjectName(u"repeatInfiniteCheckbox")
+
+        self.repeatLayout.addWidget(self.repeatInfiniteCheckbox)
+
+
+        self.verticalLayout.addLayout(self.repeatLayout)
+
 
         self.retranslateUi(sweepWidget)
 
@@ -270,5 +298,11 @@ class Ui_sweepWidget(object):
         self.fileSweepOpenPushbutton.setText(QCoreApplication.translate("sweepWidget", u"Open", None))
         self.label_3.setText(QCoreApplication.translate("sweepWidget", u"Multiply:", None))
         self.label_4.setText(QCoreApplication.translate("sweepWidget", u"Add:", None))
+        self.repeatLabel.setText(QCoreApplication.translate("sweepWidget", u"Repeat:", None))
+        self.repeatTimesLabel.setText(QCoreApplication.translate("sweepWidget", u"times", None))
+#if QT_CONFIG(tooltip)
+        self.repeatInfiniteCheckbox.setToolTip(QCoreApplication.translate("sweepWidget", u"Repeat the sweep/profile indefinitely until stopped manually", None))
+#endif // QT_CONFIG(tooltip)
+        self.repeatInfiniteCheckbox.setText(QCoreApplication.translate("sweepWidget", u"Infinite (\u221e)", None))
     # retranslateUi
 

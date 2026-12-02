@@ -38,10 +38,15 @@ Main capabilities:
   `pyvisa-py`, `ResourceManager("@py")`) using a VISA resource `address`
   per controller (LAN/VXI-11, USB, GPIB, serial/ASRL or raw TCP socket).
 - **Sweeps** — two linear sweeps (`sweepOne`, `sweepTwo`) plus a file-based
-  sweep from a CSV profile, with optional logarithmic spacing.
-- **Dependent parameters** — parameters whose `eval_set` expression references
-  `a` / `b` / `c` are recomputed from the current sweep values.
-- **Live charts** — time, 2D and 3D charts built on matplotlib.
+  sweep from a CSV profile, with optional logarithmic spacing. Any
+  sweep/profile can be repeated `n` times or indefinitely (`repeat`).
+- **Virtual parameters** — software-only parameters declared in the config
+  (`virtual_params`); any number can be declared with custom names, and
+  parameters whose `eval_set` / `eval_get` expression references one of
+  them are recomputed from the current sweep values.
+- **Live charts** — time, 2D and 3D charts built on matplotlib. The time
+  and 2D charts can show **lines**, **points** or **both** (per-chart
+  *Plot type* selector, or `plotType` config default).
 - **Run control** — start, pause, stop and restart a measurement from the GUI.
 - **Data export** — measurement results are written as CSV files to `data/`.
 
@@ -106,6 +111,10 @@ A config declares which controllers to load and their parameters
 ```json
 {
     "name": "Dummy test config",
+    "virtual_params": [
+        { "name": "a", "default": 0, "unit": "-" },
+        { "name": "b", "default": 0, "unit": "-" }
+    ],
     "defaults": {
         "sweepOne": { "enabled": true, "param": "a", "min": 0, "max": 10, "steps": 11 },
         "sweepTwo": { "enabled": true, "param": "b", "min": 0, "max": 10, "steps": 11 }
@@ -125,13 +134,50 @@ A config declares which controllers to load and their parameters
 | Field | Where | Description |
 |---|---|---|
 | `name` | top level | Human-readable config name |
-| `defaults` | top level | Default sweep settings (`sweepOne`, `sweepTwo`, `delay`) |
+| `virtual_params` | top level | List of virtual (software-only) parameters — any number, with custom names (see below) |
+| `defaults` | top level | Default sweep settings (`sweepOne`, `sweepTwo`, `delay`, `sweepDelay`, `repeat`, `timeChart`/`twoDChart` `plotType`) |
 | `controllers` | top level | List of controller entries |
 | `type` | controller / param | Driver name (see [Supported Instruments](#supported-instruments)) / parameter type |
 | `address` | controller | VISA resource address for the instrument (see below); legacy `ip` / `usb` / `port` keys are still accepted and converted with a warning |
 | `name` | param | Parameter name shown in the GUI |
 | `default`, `min`, `max`, `unit` | param | Default value, limits and unit |
-| `eval_set`, `eval_get` | param | Expressions evaluated on set / get; referencing `a`, `b` or `c` marks the parameter as dependent |
+| `eval_set`, `eval_get` | param | Expressions evaluated on set / get (`x` is the input value); referencing a virtual parameter by name marks the parameter as dependent |
+
+#### Virtual parameters
+
+Virtual parameters are editable, sweepable parameters with no hardware
+behind them. They replace the former fixed `a` / `b` / `c` / `d` slots:
+declare as many as needed, with any names, in `virtual_params`:
+
+```json
+"virtual_params": [
+    { "name": "freq", "label": "Frequency", "default": 1000, "unit": "Hz" },
+    { "name": "amp", "default": 1, "unit": "Vpp" },
+    { "name": "temp", "default": 20, "unit": "°C", "min": 0, "max": 100 }
+]
+```
+
+| Field | Description |
+|---|---|
+| `name` | Identifier used in `eval_set` / `eval_get` expressions, sweep `param` fields and file-sweep headers — must be a valid Python identifier (not `x`, `Delay` or `Sweep Delay`) |
+| `label` | Optional human-readable name shown in the GUI instead of `name` |
+| `default` | Initial value (falls back to a numeric `defaults[name]`, then `0`) |
+| `unit`, `min`, `max`, `editable` | Unit (default `"-"`), limits and editability (default `true`) |
+
+Short forms are also accepted: `"virtual_params": ["a", "b"]` or
+`"virtual_params": {"a": 0, "b": {"default": 1, "unit": "V"}}`.
+Legacy `"uses_a": true` .. `"uses_d": true` keys still work (with a
+deprecation warning) and add the corresponding `a` .. `d` parameter.
+With custom names, reference them by name everywhere, e.g.
+`"eval_set": "freq*amp"` and `"param": "freq"` in the sweep defaults.
+
+Two built-in editable delay parameters are always available in the GUI
+(and in the recorded data): `Delay` is the per-step pause before every
+measurement (default from `defaults.delay`, or `0.1`), and `Sweep Delay`
+is an additional pause before each 1D sweep — at the start of a
+measurement and between the inner sweeps of a 2D sweep — so the first
+value of each sweep can settle (default from `defaults.sweepDelay`, or
+`0`, i.e. disabled). Both can also be changed live in the parameter dock.
 
 Every hardware controller is addressed by a single VISA resource string
 in `address`, opened through `pyvisa` / `pyvisa-py` in
@@ -216,6 +262,45 @@ DC,AC(pk-pk)
 ```
 
 Select the file from the sweep widget in the GUI.
+
+#### Repeating a sweep/profile
+
+The same sweep/profile configuration can be repeated `n` times or
+indefinitely. Set it in the sweep widget (**Repeat:** spinbox, or
+**Infinite (∞)** to repeat until stopped manually) or as a config
+default:
+
+```json
+"defaults": {
+    "repeat": 3
+}
+```
+
+Accepted forms: `3` (run 3 times in total), `{"count": 3}`,
+`"infinity"` / `{"infinite": true}` / `null` / `0` (run forever).
+`1` (the default when absent) runs once, as before. Each repetition
+replays the same sweep/profile values, is written to its own CSV
+file in `data/`, and the progress bar counts through all repetitions
+(or shows progress within the current cycle when infinite).
+
+#### Plot types (time and 2D charts)
+
+The time and 2D charts can show **lines**, **points** or **both**.
+Switch live with the *Plot type* selector in each chart's side panel,
+or set a config default:
+
+```json
+"defaults": {
+    "timeChart": { "plotType": "lines" },
+    "twoDChart": { "plotType": "points" }
+}
+```
+
+Accepted values: `"lines"`, `"points"`, `"both"` (aliases `"line"`,
+`"scatter"`, `"lines+points"` also work). A global
+`"plotType": "both"` in `defaults` applies to both charts unless
+overridden per chart. Defaults when absent: time chart `lines`,
+2D chart `points`.
 
 ### Output and logs
 

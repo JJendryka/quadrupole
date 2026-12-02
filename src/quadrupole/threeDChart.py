@@ -123,8 +123,8 @@ class ThreeDChart(QWidget):
         self.createLabels()
 
         assert self.xParam is not None and self.yParam is not None
-        self.plotWidget.axes.set_xlabel(self.params[self.xParam].name or "")
-        self.plotWidget.axes.set_ylabel(self.params[self.yParam].name or "")
+        self.plotWidget.axes.set_xlabel(self.params[self.xParam].display_name)
+        self.plotWidget.axes.set_ylabel(self.params[self.yParam].display_name)
         # self.plotWidget.fig.tight_layout()
 
     def addData(self, packet: DataPacket):

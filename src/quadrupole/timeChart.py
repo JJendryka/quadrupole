@@ -12,7 +12,7 @@ class TimeChart(CustomChart):
 
     def updateSeries(self, packet: DataPacket):
         for identifier in packet.data.keys():
-            self.series[identifier].append(self.timestamps[-1], packet.data[identifier])
+            self.appendPoint(identifier, self.timestamps[-1], packet.data[identifier])
 
     def scale(self, force=False):
         # Scrolling if scrolling selected
@@ -33,7 +33,7 @@ class TimeChart(CustomChart):
             self.yMax = -1e20
             for param, checkbox in self.checkboxes.items():
                 if checkbox.isChecked():
-                    for point in self.series[param].points():
+                    for point in self.lineSeries[param].points():
                         self.yMin = min(self.yMin, point.y())
                         self.yMax = max(self.yMax, point.y())
 

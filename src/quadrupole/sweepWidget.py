@@ -1,7 +1,9 @@
+import logging
+
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFileDialog, QWidget
 
-from quadrupole.config import ParamConfig
+from quadrupole.config import ParamConfig, parse_repeat_count
 from quadrupole.ui.sweep_widget import Ui_sweepWidget
 from quadrupole.utils import FLOAT_VALIDATOR
 
@@ -39,12 +41,33 @@ class SweepWidget(QWidget):
 
         self.ui.fileSweepOpenPushbutton.clicked.connect(self.openFileClicked)
 
+        self.ui.repeatInfiniteCheckbox.toggled.connect(self.repeatInfiniteToggled)
+
+    def getRepeatCount(self) -> int | None:
+        """Current repeat count: ``int >= 1``, or ``None`` for infinite."""
+        if self.ui.repeatInfiniteCheckbox.isChecked():
+            return None
+        return self.ui.repeatSpinBox.value()
+
+    def setRepeatCount(self, count: int | None) -> None:
+        """Set the repeat controls from a count (``None`` = infinite)."""
+        if count is None:
+            self.ui.repeatInfiniteCheckbox.setChecked(True)
+        else:
+            self.ui.repeatInfiniteCheckbox.setChecked(False)
+            self.ui.repeatSpinBox.setValue(max(1, int(count)))
+
+    def repeatInfiniteToggled(self, checked: bool) -> None:
+        self.ui.repeatSpinBox.setEnabled(not checked)
+
     def setDefaults(self, defaults):
         if "sweepOne" in defaults:
             if "param" in defaults["sweepOne"]:
-                self.ui.sweepOneCombobox.setCurrentIndex(
-                    self.ui.sweepOneCombobox.findText(defaults["sweepOne"]["param"])
-                )
+                index = self.ui.sweepOneCombobox.findText(defaults["sweepOne"]["param"])
+                if index == -1:
+                    logging.warning(f"SweepOne param {defaults['sweepOne']['param']!r} not found")
+                else:
+                    self.ui.sweepOneCombobox.setCurrentIndex(index)
             if "enabled" in defaults["sweepOne"]:
                 self.ui.sweepOneCheckbox.setChecked(defaults["sweepOne"]["enabled"])
             if "min" in defaults["sweepOne"]:
@@ -58,9 +81,11 @@ class SweepWidget(QWidget):
 
         if "sweepTwo" in defaults:
             if "param" in defaults["sweepTwo"]:
-                self.ui.sweepTwoCombobox.setCurrentIndex(
-                    self.ui.sweepTwoCombobox.findText(defaults["sweepTwo"]["param"])
-                )
+                index = self.ui.sweepTwoCombobox.findText(defaults["sweepTwo"]["param"])
+                if index == -1:
+                    logging.warning(f"SweepTwo param {defaults['sweepTwo']['param']!r} not found")
+                else:
+                    self.ui.sweepTwoCombobox.setCurrentIndex(index)
             if "enabled" in defaults["sweepTwo"]:
                 self.ui.sweepTwoCheckbox.setChecked(defaults["sweepTwo"]["enabled"])
             if "min" in defaults["sweepTwo"]:
@@ -77,6 +102,11 @@ class SweepWidget(QWidget):
                 self.ui.fileSweepCheckbox.setChecked(True)
             if "file" in defaults["fileSweep"]:
                 self.ui.fileSweepLineEdit.setText(defaults["fileSweep"]["file"])
+
+        for key in ("repeat", "repeats", "repeatCount"):
+            if key in defaults:
+                self.setRepeatCount(parse_repeat_count(defaults[key]))
+                break
 
     def fillComboboxes(self):
         # Disable callback on change
@@ -146,6 +176,11 @@ class SweepWidget(QWidget):
 
     def setEnabledEverything(self, value):
         if value:
+            # Repeat applies to any sweep/profile, so it is always
+            # available while stopped (spinbox only when finite).
+            self.ui.repeatInfiniteCheckbox.setEnabled(True)
+            self.ui.repeatSpinBox.setEnabled(not self.ui.repeatInfiniteCheckbox.isChecked())
+
             # Enable sweep one only if checkbox selected
             if self.ui.sweepOneCheckbox.isChecked():
                 self.ui.sweepTwoCheckbox.setEnabled(True)
@@ -180,6 +215,8 @@ class SweepWidget(QWidget):
             self.ui.sweepTwoCheckbox.setEnabled(False)
             self.ui.sweepOneCheckbox.setEnabled(False)
             self.ui.fileSweepCheckbox.setEnabled(False)
+            self.ui.repeatSpinBox.setEnabled(False)
+            self.ui.repeatInfiniteCheckbox.setEnabled(False)
 
             self.ui.sweepOneCombobox.setEnabled(False)
             self.ui.sweepOneMinEdit.setEnabled(False)

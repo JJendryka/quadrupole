@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'two_d_chart.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.3.1
+## Created by: Qt User Interface Compiler version 6.12.1
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -32,7 +32,7 @@ class Ui_twoDChart(object):
         self.verticalLayout_3.setObjectName(u"verticalLayout_3")
         self.chart = QWidget(twoDChart)
         self.chart.setObjectName(u"chart")
-        sizePolicy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        sizePolicy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.chart.sizePolicy().hasHeightForWidth())
@@ -45,7 +45,7 @@ class Ui_twoDChart(object):
         self.horizontalLayout_2.setContentsMargins(-1, -1, -1, 0)
         self.maxYEdit = QLineEdit(twoDChart)
         self.maxYEdit.setObjectName(u"maxYEdit")
-        sizePolicy1 = QSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        sizePolicy1 = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         sizePolicy1.setHorizontalStretch(0)
         sizePolicy1.setVerticalStretch(0)
         sizePolicy1.setHeightForWidth(self.maxYEdit.sizePolicy().hasHeightForWidth())
@@ -54,7 +54,7 @@ class Ui_twoDChart(object):
 
         self.horizontalLayout_2.addWidget(self.maxYEdit)
 
-        self.horizontalSpacer_2 = QSpacerItem(40, 20, QSizePolicy.Expanding, QSizePolicy.Minimum)
+        self.horizontalSpacer_2 = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
         self.horizontalLayout_2.addItem(self.horizontalSpacer_2)
 
@@ -99,7 +99,7 @@ class Ui_twoDChart(object):
 
         self.horizontalLayout_3.addWidget(self.yLabel)
 
-        self.horizontalSpacer = QSpacerItem(40, 20, QSizePolicy.Expanding, QSizePolicy.Minimum)
+        self.horizontalSpacer = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
         self.horizontalLayout_3.addItem(self.horizontalSpacer)
 
@@ -128,7 +128,7 @@ class Ui_twoDChart(object):
 
         self.rightVLayout.addLayout(self.checkboxLayout)
 
-        self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding)
+        self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
 
         self.rightVLayout.addItem(self.verticalSpacer)
 
@@ -183,6 +183,19 @@ class Ui_twoDChart(object):
 
         self.rightVLayout.addWidget(self.pointsSpinBox)
 
+        self.plotTypeLabel = QLabel(self.widget)
+        self.plotTypeLabel.setObjectName(u"plotTypeLabel")
+
+        self.rightVLayout.addWidget(self.plotTypeLabel)
+
+        self.plotTypeCombobox = QComboBox(self.widget)
+        self.plotTypeCombobox.addItem("")
+        self.plotTypeCombobox.addItem("")
+        self.plotTypeCombobox.addItem("")
+        self.plotTypeCombobox.setObjectName(u"plotTypeCombobox")
+
+        self.rightVLayout.addWidget(self.plotTypeCombobox)
+
 
         self.verticalLayout_2.addLayout(self.rightVLayout)
 
@@ -191,6 +204,9 @@ class Ui_twoDChart(object):
 
 
         self.retranslateUi(twoDChart)
+
+        self.plotTypeCombobox.setCurrentIndex(1)
+
 
         QMetaObject.connectSlotsByName(twoDChart)
     # setupUi
@@ -209,5 +225,10 @@ class Ui_twoDChart(object):
         self.logXAxisCheckbox.setText(QCoreApplication.translate("twoDChart", u"Log X Axis", None))
         self.logYAxisCheckbox.setText(QCoreApplication.translate("twoDChart", u"Log Y Axis", None))
         self.label_4.setText(QCoreApplication.translate("twoDChart", u"# of points:", None))
+        self.plotTypeLabel.setText(QCoreApplication.translate("twoDChart", u"Plot type:", None))
+        self.plotTypeCombobox.setItemText(0, QCoreApplication.translate("twoDChart", u"Lines", None))
+        self.plotTypeCombobox.setItemText(1, QCoreApplication.translate("twoDChart", u"Points", None))
+        self.plotTypeCombobox.setItemText(2, QCoreApplication.translate("twoDChart", u"Lines + Points", None))
+
     # retranslateUi
 

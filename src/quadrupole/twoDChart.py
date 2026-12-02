@@ -1,7 +1,5 @@
 import logging
 
-from PySide6.QtCharts import QScatterSeries
-
 from quadrupole.config import ParamConfig
 from quadrupole.customChart import CustomChart
 from quadrupole.ui.two_d_chart import Ui_twoDChart
@@ -9,6 +7,10 @@ from quadrupole.utils import DataPacket
 
 
 class TwoDChart(CustomChart):
+    # Preserve the historical behaviour: 2D chart shows points by default.
+    defaultPlotType = "points"
+    markerSize = 10
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.selected: str | None = None
@@ -38,32 +40,28 @@ class TwoDChart(CustomChart):
         assert self.selected is not None
 
         # Clear series but not the data
-        for series in self.series.values():
+        for series in self._allSeries():
             series.clear()
 
         for identifier in self.params.keys():
             for i in range(len(self.data[identifier])):
-                self.series[identifier].append(self.data[self.selected][i], self.data[identifier][i])
+                self.appendPoint(identifier, self.data[self.selected][i], self.data[identifier][i])
 
         self.scale()
 
     def pointsChanged(self, points):
         self.points = points
-        for series in self.series.values():
+        for series in self._allSeries():
             while series.count() > self.points:
                 series.remove(0)
 
     def updateSeries(self, packet: DataPacket):
         assert self.selected is not None
         for identifier in packet.data.keys():
-            self.series[identifier].append(self.data[self.selected][-1], self.data[identifier][-1])
-            if self.series[identifier].count() > self.points:
-                self.series[identifier].remove(0)
-
-    def createSeries(self):
-        series = QScatterSeries()
-        series.setMarkerSize(10)
-        return series
+            self.appendPoint(identifier, self.data[self.selected][-1], self.data[identifier][-1])
+            for series in (self.lineSeries[identifier], self.scatterSeries[identifier]):
+                if series.count() > self.points:
+                    series.remove(0)
 
     def scale(self, force=False):
         assert self.selected is not None
@@ -88,7 +86,7 @@ class TwoDChart(CustomChart):
             self.yMax = -1e20
             for param, checkbox in self.checkboxes.items():
                 if checkbox.isChecked():
-                    for point in self.series[param].points():
+                    for point in self.lineSeries[param].points():
                         self.yMin = min(self.yMin, point.y())
                         self.yMax = max(self.yMax, point.y())
 

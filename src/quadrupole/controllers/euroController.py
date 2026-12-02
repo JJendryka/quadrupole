@@ -229,8 +229,8 @@ class EuroController(Controller):
         logging.debug(f"Command sent: {command}")
         assert self.device is not None
         self.device.write(command)
-        print(self.device.read())
-        print(self.device.read())
+        logging.debug(self.device.read())
+        logging.debug(self.device.read())
 
     def send_querry(self, querry):
         value = None
@@ -272,7 +272,7 @@ class EuroController(Controller):
         self.send_command(f"GEN:FREQUENCY {channel + 1} {frequency:.4e}")
 
     def set_HVPSUVoltage(self, voltage, channel):
-        print(voltage)
+        logging.debug(voltage)
         self.HVPSUVoltage[channel] = voltage
         self.send_command(f"HVPSU:SET {channel + 1} {voltage:.4e}")
 
@@ -312,12 +312,12 @@ class EuroController(Controller):
     def measure_voltmeterVoltage(self, channel):
         ret = self.send_querry(f"VOLT:MEASURE {channel - 1}")
         ret = float(ret)
-        print(ret)
+        logging.debug(ret)
         return ret
 
     def measure_SourcePSUMeasVolt(self):
         ret = self.send_querry("SOURCE:READ:VOLTAGE")
-        print(ret)
+        logging.debug(ret)
         ret = float(ret)
         return ret
 

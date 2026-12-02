@@ -203,7 +203,7 @@ class ImpedanceController(Controller):
         while (not self.scale(a, 0)) or (not self.scale(b, 1)):
             # self.trigger()
             time.sleep(SCOPE_DELAY + acq_delay)
-            print(SCOPE_DELAY + acq_delay)
+            logging.debug(SCOPE_DELAY + acq_delay)
             a = self.acquire(0)
             b = self.acquire(1)
 
@@ -251,7 +251,7 @@ class ImpedanceController(Controller):
     def get_timediv(self):
         assert self.device is not None
         ret = self.device.query("TDIV?")
-        print(ret)
+        logging.debug(ret)
         return float(ret.split()[1][:-1])
 
     def get_samplerate(self):

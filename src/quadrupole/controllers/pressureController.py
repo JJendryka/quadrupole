@@ -20,6 +20,8 @@ class PressureController(Controller):
                 self.name = param.name
         if self.address is None:
             logging.error('No VISA "address" specified')
+            return False
+        return True
 
     @staticmethod
     def getName():
@@ -47,11 +49,11 @@ class PressureController(Controller):
 
     def read(self, param: str) -> float:
         if param == self.name:
-            print(f"Reading from pressure gauge. {self.address} {self.name}")
+            logging.debug(f"Reading from pressure gauge. {self.address} {self.name}")
             assert self.device is not None
             self.device.write("PRI?")
             ret = self.device.read()
-            print(ret)
+            logging.debug(ret)
             if ">" in ret:
                 ret = float(ret.split(">")[1][:-6])
             else:
