@@ -75,13 +75,14 @@ uv run python -m quadrupole -c configs/examples/default.json --log DEBUG
 ### Command-line options
 
 ```sh
-uv run quadrupole [-c PATH] [--log LEVEL]
+uv run quadrupole [-c PATH] [--log LEVEL] [--platform PLATFORM]
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `-c`, `--config PATH` | `./configs/examples/default.json` | Path to config file |
 | `--log LEVEL` | `WARNING` | Log level: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `--platform PLATFORM` | auto (Qt auto-detect: `wayland` when `WAYLAND_DISPLAY` is set, else `xcb`) | Qt platform plugin: `xcb`, `wayland`, `offscreen`, … Overrides `QT_QPA_PLATFORM` |
 
 Defined in [`src/quadrupole/main.py`](src/quadrupole/main.py) (`parse_arguments()`).
 The same entry point works as `python -m quadrupole` via
@@ -260,6 +261,43 @@ Qt6 system libraries and uv preinstalled. Open the folder in VS Code and
 choose *Reopen in Container*; `postCreateCommand: uv sync --group dev`
 prepares the environment.
 
+#### Devcontainer GUI (Wayland / X11 forwarding)
+
+The Qt GUI runs inside the container and displays on the host.
+[`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) wires
+this up automatically. `QT_QPA_PLATFORM` is deliberately **not** forced:
+Qt auto-detects the platform and falls back between plugins, so the
+working path is used on both Wayland and X11 hosts.
+
+| Piece | What it does |
+|---|---|
+| VS Code `WAYLAND_DISPLAY` (`vscode-wayland-*.sock` proxy, injected automatically) | Preferred path on Wayland hosts: the Wayland plugin (with `libwayland-cursor0`, see Dockerfile) connects through VS Code's proxy to the host compositor — no X11 cookie needed |
+| `DISPLAY=${localEnv:DISPLAY}` + `/tmp/.X11-unix` mount | Fallback X11 path: passes the host X socket into the container for the `xcb` plugin (via XWayland on Wayland hosts) when Wayland is unavailable |
+| `~/.Xauthority` → `/root/.Xauthority` bind mount (+ `initializeCommand`) | Passes the MIT-MAGIC-COOKIE the X server requires for the `xcb` fallback; without it you get `Authorization required, but no authorization protocol specified` / `could not connect to display :1`. `initializeCommand` (runs on the host) ensures the file exists, copies a real XWayland cookie from `/run/user/<uid>/.mutter-Xwaylandauth.*` / `xauth_*` when `~/.Xauthority` is empty, and best-effort runs `xhost +local:root` |
+| `QT_X11_NO_MITSHM=1` | Disables MIT-SHM, which is unreliable across the container boundary |
+
+After changing the Dockerfile or devcontainer, **rebuild the container**
+(*Reopen in Container* → *Rebuild Container*) so the new libraries,
+mounts and `initializeCommand` take effect. Rebuilding also drops a
+stale `QT_QPA_PLATFORM=xcb` from older containers — if you still see
+`Could not load the Qt platform plugin "wayland"` followed by an `xcb`
+auth failure, your container predates this setup.
+
+Fallback if the `xcb` cookie is stale or the mount is missing: run this
+on the **host** (outside the container) to allow local root access, then
+retry (the devcontainer's `initializeCommand` already does this
+automatically on rebuild when `xhost` is installed on the host):
+
+```sh
+xhost +local:root
+```
+
+Headless smoke test (no display needed):
+
+```sh
+QT_QPA_PLATFORM=offscreen uv run quadrupole --platform offscreen
+```
+
 #### Devcontainer vs. host venv (isolation)
 
 The workspace folder is bind-mounted into the devcontainer, so a plain
@@ -312,6 +350,9 @@ uv build                    # build wheel/sdist into dist/
 | Symptom | Fix |
 |---|---|
 | `ImportError` / Qt platform plugin errors on Linux | Install the Qt6 system libraries listed in [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile) (`libegl1 libgl1 libxcb-*`, …) |
+| `Could not load the Qt platform plugin "wayland"` + `Authorization required…` / `could not connect to display :1` | Stale container forcing `QT_QPA_PLATFORM=xcb` (or missing `libwayland-cursor0` / `libxcb-cursor0`). Rebuild the container — `QT_QPA_PLATFORM` is no longer forced, so Qt uses the VS Code Wayland proxy (`WAYLAND_DISPLAY`) and only falls back to `xcb` when Wayland is unavailable |
+| `could not connect to display :1` / `Authorization required, but no authorization protocol specified` (with `--platform xcb`) | Missing X11 auth cookie on the `xcb` fallback path (empty `~/.Xauthority` on Wayland hosts). Rebuild the container so `initializeCommand` copies the XWayland cookie / runs `xhost +local:root` on the host. Fallback on the host: `xhost +local:root`. Or just use the default Wayland path (no `--platform`) |
+| `xcb-cursor0 or libxcb-cursor0 is needed` | Misleading Qt hint printed whenever the xcb plugin fails to connect; `libxcb-cursor0` is already in the Dockerfile. The real cause is usually the missing Xauthority cookie above |
 | `uv run` uses the wrong Python or fails after switching host/container | The `.venv` is polluted — see [Devcontainer vs. host venv](#devcontainer-vs-host-venv-isolation) and reset it |
 | `Couldn't load config file` in `log.txt` | Check the path passed with `-c/--config`; the default is `./configs/examples/default.json` |
 | No output / unexpected behaviour | Re-run with `--log DEBUG` and inspect `log.txt` |

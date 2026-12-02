@@ -28,7 +28,14 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
         libxcb-shape0 \
         libxcb-xinerama0 \
         libxcb-xfixes0 \
+        libxcb-xkb1 \
+        libwayland-client0 \
+        libwayland-cursor0 \
+        libwayland-egl1 \
         x11-apps \
+        x11-utils \
+        x11-xserver-utils \
+        xauth \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

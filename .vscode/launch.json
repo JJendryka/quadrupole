@@ -8,6 +8,10 @@
             "module": "quadrupole",
             "console": "integratedTerminal",
             "justMyCode": true,
+            "env": {
+                "XAUTHORITY": "/root/.Xauthority",
+                "QT_X11_NO_MITSHM": "1"
+            },
             "args": ["-c", "configs/examples/default.json", "--log", "DEBUG"]
         }
     ]

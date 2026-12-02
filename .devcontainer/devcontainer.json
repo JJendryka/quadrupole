@@ -27,13 +27,35 @@
       }
     }
   },
+  // Prepare X11 auth on the host before the bind mount below. Runs on
+  // the host (outside the container) before container creation.
+  // 1. Ensure ~/.Xauthority exists (otherwise Docker creates a
+  //    *directory* at the mount source and the container gets an
+  //    unreadable /root/.Xauthority).
+  // 2. If it is empty (typical on Wayland hosts, where the XWayland
+  //    cookie lives in /run/user/<uid>/.mutter-Xwaylandauth.* or
+  //    xauth_* instead), copy a real cookie file over it.
+  // 3. Best-effort `xhost +local:root` so the xcb fallback path works
+  //    even when no cookie file can be found. Silently ignored when
+  //    xhost is not installed on the host.
+  // NOTE: QT_QPA_PLATFORM is deliberately NOT forced here. VS Code
+  // injects WAYLAND_DISPLAY (vscode-wayland-*.sock proxy to the host
+  // compositor) into the container, and the Wayland plugin connects
+  // through it without any X11 cookie (needs libwayland-cursor0,
+  // see Dockerfile). Forcing xcb would disable that working path and
+  // fail with 'Authorization required...' whenever ~/.Xauthority is
+  // empty. Leaving it unset lets Qt auto-detect Wayland first and
+  // fall back to xcb via DISPLAY when Wayland is unavailable.
+  "initializeCommand": "touch ${localEnv:HOME}/.Xauthority; for f in /run/user/$(id -u)/.mutter-Xwaylandauth.* /run/user/$(id -u)/xauth_*; do if [ -f \"$f\" ] && [ ! -s ${localEnv:HOME}/.Xauthority ]; then cp \"$f\" ${localEnv:HOME}/.Xauthority; break; fi; done; xhost +local:root >/dev/null 2>&1 || true",
   "runArgs": [
     "--network=host",
     "-e", "DISPLAY=${localEnv:DISPLAY}",
+    "-e", "XAUTHORITY=/root/.Xauthority",
     "-v", "/tmp/.X11-unix:/tmp/.X11-unix"
   ],
   "containerEnv": {
     "QT_X11_NO_MITSHM": "1",
+    "XAUTHORITY": "/root/.Xauthority",
     // Pin uv to the volume-backed venv so `uv sync` / `uv run` inside the
     // container never touch the host's .venv, even if the host shell
     // exports UV_PROJECT_ENVIRONMENT or VIRTUAL_ENV.
@@ -43,6 +65,15 @@
   },
   "mounts": [
     "source=vscode-server-extensions,target=/root/.vscode-server/extensions,type=volume",
+    // X11 auth cookie: the host X server requires MIT-MAGIC-COOKIE auth.
+    // Mounting only /tmp/.X11-unix (socket) is not enough — without the
+    // cookie the container (running as root) gets
+    // 'Authorization required, but no authorization protocol specified'
+    // and 'could not connect to display :1'.
+    // initializeCommand above guarantees the host file exists.
+    // Fallback if the cookie is stale/missing: run `xhost +local:root`
+    // on the host (outside the container) to allow local root access.
+    "source=${localEnv:HOME}/.Xauthority,target=/root/.Xauthority,type=bind,readonly",
     // Isolate the devcontainer venv from the host venv:
     // The workspace folder is bind-mounted from the host, so without this
     // mount the container's `.venv` *is* the host's `.venv` (same files).
