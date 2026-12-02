@@ -10,8 +10,7 @@ class SDMController(Controller):
         self.config: ControllerConfig = config
 
         self.device: Device | None = None
-        self.ip: str | None = None
-        self.usb: str | None = None
+        self.address: str | None = config.address
         self.param: str | None = None
         self.type: str | None = None
 
@@ -45,12 +44,8 @@ class SDMController(Controller):
         return {}
 
     def parseConfig(self):
-        if "ip" in self.config.json:
-            self.ip = self.config.json["ip"]
-        elif "usb" in self.config.json:
-            self.usb = self.config.json["usb"]
-        else:
-            logging.error("No ip address or usb specified")
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
 
         for param in self.config.params:
@@ -77,9 +72,10 @@ class SDMController(Controller):
         logging.error("No adjustable params")
 
     def connect(self) -> bool:
-        self.device = Device(usb=self.usb, ip=self.ip)
+        self.device = Device(self.address)
         ret = self.device.connect()
-        self.device.write(f"CONF:{self.type}")
+        if ret:
+            self.device.write(f"CONF:{self.type}")
         return ret
 
     def enable(self, state: bool):
@@ -88,7 +84,7 @@ class SDMController(Controller):
     def read(self, param: str) -> float:
         if param == self.param:
             assert self.device is not None
-            ret = self.device.ask("READ?")
+            ret = self.device.query("READ?")
             return float(ret)
         else:
             logging.error("Wrong param name")

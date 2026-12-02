@@ -14,8 +14,7 @@ class SPDController(Controller):
         self.currentParam: list[str | None] = [None, None]
         self.voltageParam: list[str | None] = [None, None]
 
-        self.ip: str | None = None
-        self.usb: str | None = None
+        self.address: str | None = config.address
 
         ret = self.parseConfig()
         if ret is None:
@@ -42,12 +41,8 @@ class SPDController(Controller):
         return {"current": 3.2, "voltage": 32}
 
     def parseConfig(self):
-        if "ip" in self.config.json:
-            self.ip = self.config.json["ip"]
-        elif "usb" in self.config.json:
-            self.usb = self.config.json["usb"]
-        else:
-            logging.error("No ip address or usb specified")
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
 
         for param in self.config.params:
@@ -78,7 +73,7 @@ class SPDController(Controller):
             logging.error("Wrong param name")
 
     def connect(self) -> bool:
-        self.device = Device(usb=self.usb, ip=self.ip)
+        self.device = Device(self.address)
         ret = self.device.connect()
         return ret
 
@@ -90,13 +85,13 @@ class SPDController(Controller):
     def read(self, param: str) -> float:
         assert self.device is not None
         if param == self.currentParam[0]:
-            return float(self.device.ask("MEAS:CURR? CH1"))
+            return float(self.device.query("MEAS:CURR? CH1"))
         elif param == self.voltageParam[0]:
-            return float(self.device.ask("MEAS:VOLT? CH1"))
+            return float(self.device.query("MEAS:VOLT? CH1"))
         elif param == self.currentParam[1]:
-            return float(self.device.ask("MEAS:CURR? CH2"))
+            return float(self.device.query("MEAS:CURR? CH2"))
         elif param == self.voltageParam[1]:
-            return float(self.device.ask("MEAS:VOLT? CH2"))
+            return float(self.device.query("MEAS:VOLT? CH2"))
         else:
             logging.error("Wrong param name")
             return 0.0

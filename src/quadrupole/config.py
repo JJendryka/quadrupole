@@ -3,6 +3,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from quadrupole.device import visa_address_from_ip, visa_address_from_port, visa_address_from_usb
+
 
 class Config:
     def __init__(self, filename: str | Path):
@@ -45,6 +47,7 @@ class Config:
 class ControllerConfig:
     def __init__(self, json: dict[str, Any], parent: Config):
         self.type: str | None = None
+        self.address: str | None = None
         self.params: list[ParamConfig] = []
 
         self.json = json
@@ -59,6 +62,47 @@ class ControllerConfig:
             self.type = self.json["type"]
         else:
             logging.error("No type specified for one of the controllers")
+
+        self.address = self._parse_address()
+
+    def _parse_address(self) -> str | None:
+        """Return the VISA resource address for this controller.
+
+        Canonical config key is ``address`` (aliases ``visa_address``
+        and ``resource`` are also accepted), e.g.
+        ``TCPIP0::192.168.1.4::inst0::INSTR``,
+        ``USB0::0xF4EC::0x1430::...::0::INSTR``,
+        ``ASRLCOM3::INSTR`` or ``TCPIP0::169.254.100.22::502::SOCKET``.
+
+        Legacy ``ip`` / ``usb`` / ``port`` keys are converted to the
+        equivalent VISA address with a deprecation warning, so old
+        local configs keep working.
+        """
+        for key in ("address", "visa_address", "resource"):
+            if key in self.json:
+                return self.json[key]
+        if "ip" in self.json:
+            logging.warning(
+                f'Deprecated "ip" key in {self.type} controller config; '
+                'use "address" with a VISA resource string instead'
+            )
+            if self.type == "rudi":
+                # Rudi speaks Modbus TCP, reached as a raw VISA socket.
+                return f"TCPIP0::{self.json['ip']}::502::SOCKET"
+            return visa_address_from_ip(self.json["ip"])
+        if "usb" in self.json:
+            logging.warning(
+                f'Deprecated "usb" key in {self.type} controller config; '
+                'use "address" with a VISA resource string instead'
+            )
+            return visa_address_from_usb(self.json["usb"])
+        if "port" in self.json:
+            logging.warning(
+                f'Deprecated "port" key in {self.type} controller config; '
+                'use "address" with a VISA resource string instead'
+            )
+            return visa_address_from_port(self.json["port"])
+        return None
 
         if "params" in self.json and isinstance(self.json["params"], list):
             for param in self.json["params"]:

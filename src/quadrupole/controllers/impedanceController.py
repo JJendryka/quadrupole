@@ -40,8 +40,7 @@ class ImpedanceController(Controller):
         self.config: ControllerConfig = config
 
         self.device: Device | None = None
-        self.ip: str | None = None
-        self.usb: str | None = None
+        self.address: str | None = config.address
         self.param: str | None = None
 
         self.frequency = 1
@@ -99,12 +98,8 @@ class ImpedanceController(Controller):
         return {}
 
     def parseConfig(self):
-        if "ip" in self.config.json:
-            self.ip = self.config.json["ip"]
-        elif "usb" in self.config.json:
-            self.usb = self.config.json["usb"]
-        else:
-            logging.error("No ip address or usb specified")
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
 
         if "reference_impedance" in self.config.json:
@@ -119,7 +114,7 @@ class ImpedanceController(Controller):
         return True
 
     def connect(self) -> bool:
-        self.device = Device(usb=self.usb, ip=self.ip)
+        self.device = Device(self.address)
         ret = self.device.connect()
         if ret:
             time.sleep(SCOPE_DELAY)
@@ -246,7 +241,7 @@ class ImpedanceController(Controller):
 
     def get_vdiv(self, channel):
         assert self.device is not None
-        ret = self.device.ask(f"C{channel + 1}:VDIV?")
+        ret = self.device.query(f"C{channel + 1}:VDIV?")
         return float(ret.split()[1][:-1])
 
     def set_timediv(self, value):
@@ -255,13 +250,13 @@ class ImpedanceController(Controller):
 
     def get_timediv(self):
         assert self.device is not None
-        ret = self.device.ask("TDIV?")
+        ret = self.device.query("TDIV?")
         print(ret)
         return float(ret.split()[1][:-1])
 
     def get_samplerate(self):
         assert self.device is not None
-        ret = self.device.ask("SARA?")
+        ret = self.device.query("SARA?")
         num = float(ret.split()[1][:-4])
         return num
 

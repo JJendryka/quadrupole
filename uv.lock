@@ -159,6 +159,15 @@ wheels = [
 ]
 
 [[package]]
+name = "gpib-ctypes"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/be/fa6877f869665e855788d3bb351cfb788fa2207ee7686d1dd5919d441421/gpib_ctypes-0.3.0.tar.gz", hash = "sha256:73d97a4cd98ce0fb5bbe8a679c58b9475750f68dcc237f411c71cf486a9f8c26", size = 31380, upload-time = "2018-12-12T23:33:00.675Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/95/fc/37a06f859dfdb3686285845d309c66815019330647a4c4b5d650cdf3c0f5/gpib_ctypes-0.3.0-py2.py3-none-any.whl", hash = "sha256:113bcc95980f7a165ea75ba3d19a1393df3cf27a58af69723e66e746cf32ed51", size = 16855, upload-time = "2018-12-12T23:32:58.936Z" },
+]
+
+[[package]]
 name = "kiwisolver"
 version = "1.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -488,15 +497,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pymodbustcp"
-version = "0.3.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ad/1b/6945817cd0ad69b3b63583c3074b46ba3fa679cd14b35e2d98f5f85afe5f/pymodbustcp-0.3.1.tar.gz", hash = "sha256:577ac1cf0ec4b629938606983f0fe97b16748759e5c939a8099c8a659a589a53", size = 32129, upload-time = "2026-09-30T07:40:38.096Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/02/c8/c71fdd48eadc4bbe62ac4fa69cb908b4c42ac8099bdef507b21392eb7241/pymodbustcp-0.3.1-py3-none-any.whl", hash = "sha256:f7679bd3daf8e0642a204c68efa233e180a26f0be8460049e32b19a4aee05cb0", size = 24984, upload-time = "2026-09-30T07:40:36.885Z" },
-]
-
-[[package]]
 name = "pyparsing"
 version = "3.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -605,10 +605,13 @@ wheels = [
 ]
 
 [[package]]
-name = "python-vxi11"
-version = "0.9"
+name = "pyusb"
+version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c7/d9/7b9cd149295be9ade54e7d29f5ab09af1a4aefdbdc425c577522f3fc7d18/python-vxi11-0.9.tar.gz", hash = "sha256:01fbd8d5be09352c6be46ae474a47d4fe44be2989f7e977c578c55733b076dff", size = 19967, upload-time = "2017-01-18T17:58:16.387Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/6b/ce3727395e52b7b76dfcf0c665e37d223b680b9becc60710d4bc08b7b7cb/pyusb-1.3.1.tar.gz", hash = "sha256:3af070b607467c1c164f49d5b0caabe8ac78dbed9298d703a8dbf9df4052d17e", size = 77281, upload-time = "2025-01-08T23:45:01.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/28/b8/27e6312e86408a44fe16bd28ee12dd98608b39f7e7e57884a24e8f29b573/pyusb-1.3.1-py3-none-any.whl", hash = "sha256:bf9b754557af4717fe80c2b07cc2b923a9151f5c08d17bdb5345dac09d6a0430", size = 58465, upload-time = "2025-01-08T23:45:00.029Z" },
+]
 
 [[package]]
 name = "pyvisa"
@@ -623,18 +626,39 @@ wheels = [
 ]
 
 [[package]]
+name = "pyvisa-py"
+version = "0.8.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyvisa" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/55/8d/0f1af2b39feca8868d0692a2c5d0c47f4ad559a051fb678c441fe1e99536/pyvisa_py-0.8.1.tar.gz", hash = "sha256:db53d3219d971d16b8f7c764a93e08475875063635b9ad8ea3c988439833ccdd", size = 102061, upload-time = "2025-09-04T20:48:21.639Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/0b/06ccf917ce30d78d75e452d0afc89236b1d384b776c5c33d75c8cc55fbe7/pyvisa_py-0.8.1-py3-none-any.whl", hash = "sha256:31208a2933c1793b4e829ba5f07d265b83f280668df440ee7ee6ac505dea4ee9", size = 82206, upload-time = "2025-09-04T20:48:20.13Z" },
+]
+
+[package.optional-dependencies]
+gpib-ctypes = [
+    { name = "gpib-ctypes" },
+]
+serial = [
+    { name = "pyserial" },
+]
+usb = [
+    { name = "pyusb" },
+]
+
+[[package]]
 name = "quadrupole"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
-    { name = "pymodbustcp" },
-    { name = "pyserial" },
     { name = "pyside6" },
-    { name = "python-vxi11" },
     { name = "pyvisa" },
-    { name = "xdrlib3", marker = "python_full_version >= '3.13'" },
+    { name = "pyvisa-py", extra = ["gpib-ctypes", "serial", "usb"] },
 ]
 
 [package.dev-dependencies]
@@ -647,12 +671,9 @@ dev = [
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "pymodbustcp", specifier = ">=0.3" },
-    { name = "pyserial", specifier = ">=3.5" },
     { name = "pyside6", specifier = ">=6.8" },
-    { name = "python-vxi11", specifier = ">=0.9" },
     { name = "pyvisa", specifier = ">=1.14" },
-    { name = "xdrlib3", marker = "python_full_version >= '3.13'", specifier = ">=0.1.1" },
+    { name = "pyvisa-py", extras = ["serial", "usb", "gpib-ctypes"], specifier = ">=0.7" },
 ]
 
 [package.metadata.requires-dev]
@@ -739,13 +760,4 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
-]
-
-[[package]]
-name = "xdrlib3"
-version = "0.1.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/97/8e/aab54b230c9f021678c75365d8247ac40bf5beaf5b08a7d88d6706b80e3a/xdrlib3-0.1.1.tar.gz", hash = "sha256:26697013af45afab6c6ff9a598fd04979cde83fa7215da059551b088aea88f34", size = 3218, upload-time = "2023-05-06T11:45:48.531Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/9c/14f0e5cafc672566c52ae54a1bb221f2ba2155be4830af7b17d0d3b5ec59/xdrlib3-0.1.1-py3-none-any.whl", hash = "sha256:175c0645f347c64e76bb374c2109480007eb2ff04ad08acfe885a130d2b0877d", size = 3747, upload-time = "2023-05-06T11:45:46.634Z" },
 ]

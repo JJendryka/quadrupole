@@ -1,17 +1,18 @@
 import logging
 import time
 
-import serial
+import pyvisa.constants
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device
 
 
 class EuroController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device: serial.Serial | None = None
-        self.port: str | None = None
+        self.device: Device | None = None
+        self.address: str | None = config.address
 
         self.pidSetpointParam: str | None = None
         self.pidEnableParam: str | None = None
@@ -136,10 +137,8 @@ class EuroController(Controller):
         }
 
     def parseConfig(self):
-        if "port" in self.config.json:
-            self.port = self.config.json["port"]
-        else:
-            logging.error("No port specified")
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
         for param in self.config.params:
             assert param.type is not None
@@ -182,15 +181,23 @@ class EuroController(Controller):
                 logging.error(f"Invalid parameter {param}")
         return True
 
+    def _make_device(self) -> Device:
+        return Device(
+            self.address,
+            timeout=1000,
+            baud_rate=115200,
+            data_bits=8,
+            parity=pyvisa.constants.Parity.none,
+            stop_bits=pyvisa.constants.StopBits.one,
+            write_termination="\n",
+            read_termination="\n",
+        )
+
     def connect(self) -> bool:
-        if self.device is None:
-            assert self.port is not None
-            self.device = serial.Serial(
-                self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=1, writeTimeout=1
-            )
+        if self.device is not None and self.device.is_connected:
             return True
-        else:
-            return True
+        self.device = self._make_device()
+        return self.device.connect()
 
     def adjust(self, param: str, value: float) -> None:
 
@@ -219,43 +226,30 @@ class EuroController(Controller):
                 monochannelParam[1](value)
 
     def send_command(self, command):
-        cmd = command + "\n"
-        logging.debug(f"Command sent: {cmd}")
+        logging.debug(f"Command sent: {command}")
         assert self.device is not None
-        self.device.flushInput()
-        self.device.write(cmd.encode())
-        self.device.flushOutput()
-        print(self.device.readline().decode())
-        print(self.device.readline().decode())
+        self.device.write(command)
+        print(self.device.read())
+        print(self.device.read())
 
     def send_querry(self, querry):
         value = None
         while value is None:
-            cmd = querry + "\n"
             ret = None
             try:
                 assert self.device is not None
-                self.device.flushInput()
-                self.device.write(cmd.encode())
-                logging.debug(f"Querry sent: {cmd}")
-                self.device.flushOutput()
+                self.device.write(querry)
+                logging.debug(f"Querry sent: {querry}")
                 time.sleep(0.01)
-                ret = self.device.readline().decode()
-                self.device.readline().decode()
+                ret = self.device.read()
+                self.device.read()
                 logging.debug(f"Received: {ret}")
             except Exception:
-                assert self.device is not None
-                self.device.close()
+                if self.device is not None:
+                    self.device.close()
                 time.sleep(2)
-                self.device = serial.Serial(
-                    self.port,
-                    115200,
-                    serial.EIGHTBITS,
-                    serial.PARITY_NONE,
-                    serial.STOPBITS_ONE,
-                    timeout=1,
-                    writeTimeout=1,
-                )
+                self.device = self._make_device()
+                self.device.connect()
             try:
                 assert ret is not None
                 value = float(ret)
@@ -264,7 +258,7 @@ class EuroController(Controller):
                 try:
                     if ret is not None and "ERROR" in ret:
                         assert self.device is not None
-                        logging.info("Error received: %s", self.device.readline().decode())
+                        logging.info("Error received: %s", self.device.read())
                 except Exception:
                     logging.error("Failed to read error")
         return value

@@ -1,9 +1,10 @@
 import logging
 
-import serial
+import pyvisa.constants
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device
 
 EOL = "\x0a"
 
@@ -11,8 +12,8 @@ EOL = "\x0a"
 class FYController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device: serial.Serial | None = None
-        self.port: str | None = None
+        self.device: Device | None = None
+        self.address: str | None = config.address
         self.amplitudeParam: list[str | None] = [None, None]
         self.offsetParam: list[str | None] = [None, None]
         self.frequencyParam: list[str | None] = [None, None]
@@ -46,10 +47,8 @@ class FYController(Controller):
         return {"amplitude": 24, "offset": 12, "frequency": 60e6}
 
     def parseConfig(self):
-        if "port" in self.config.json:
-            self.port = self.config.json["port"]
-        else:
-            logging.error("No port specified")
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
         for param in self.config.params:
             assert param.json is not None
@@ -68,14 +67,19 @@ class FYController(Controller):
         return True
 
     def connect(self) -> bool:
-        if self.device is None:
-            assert self.port is not None
-            self.device = serial.Serial(
-                self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=5
-            )
+        if self.device is not None and self.device.is_connected:
             return True
-        else:
-            return True
+        self.device = Device(
+            self.address,
+            timeout=5000,
+            baud_rate=115200,
+            data_bits=8,
+            parity=pyvisa.constants.Parity.none,
+            stop_bits=pyvisa.constants.StopBits.one,
+            write_termination=EOL,
+            read_termination=EOL,
+        )
+        return self.device.connect()
 
     def adjust(self, param: str, value: float) -> None:
         if param == self.amplitudeParam[0]:
@@ -99,10 +103,10 @@ class FYController(Controller):
 
     def send_command(self, command, channel):
         channel = "M" if channel == 1 else "F"
-        cmd = "W" + channel + command + EOL
+        cmd = "W" + channel + command
         logging.debug(f"Command send: {cmd}")
         assert self.device is not None
-        self.device.write(cmd.encode())
+        self.device.write(cmd)
 
     def set_frequency(self, frequency, channel):
         self.send_command("F%014u" % (int(frequency * 1e6) / 1e6), channel)  # noqa: UP031 - instrument protocol format

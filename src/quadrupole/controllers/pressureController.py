@@ -1,12 +1,15 @@
-import serial
+import logging
+
+import pyvisa.constants
 
 from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device
 
 
 class PressureController(Controller):
     def __init__(self, config):
-        self.serial: serial.Serial | None = None
-        self.port: str | None = None
+        self.device: Device | None = None
+        self.address: str | None = config.address
         self.name: str | None = None
         self.config = config
         self.parseConfig()
@@ -15,7 +18,8 @@ class PressureController(Controller):
         for param in self.config.params:
             if param.type == "pressure":
                 self.name = param.name
-        self.port = self.config.json["port"]
+        if self.address is None:
+            logging.error('No VISA "address" specified')
 
     @staticmethod
     def getName():
@@ -43,10 +47,10 @@ class PressureController(Controller):
 
     def read(self, param: str) -> float:
         if param == self.name:
-            print(f"Reading from pressure gauge. {self.port} {self.name}")
-            assert self.serial is not None
-            self.serial.write("PRI?\r\n".encode("ASCII"))
-            ret = self.serial.readline().decode("ASCII")
+            print(f"Reading from pressure gauge. {self.address} {self.name}")
+            assert self.device is not None
+            self.device.write("PRI?")
+            ret = self.device.read()
             print(ret)
             if ">" in ret:
                 ret = float(ret.split(">")[1][:-6])
@@ -59,16 +63,18 @@ class PressureController(Controller):
         if param == self.name:
             if value > 2e-2:
                 value = 2e-2
-            assert self.serial is not None
-            self.serial.write(f"PRS={value:.2E}\r\n".encode("ASCII"))
+            assert self.device is not None
+            self.device.write(f"PRS={value:.2E}")
 
     def connect(self) -> bool:
-        self.serial = serial.Serial()
-        self.serial.baudrate = 9600
-        self.serial.bytesize = serial.EIGHTBITS
-        self.serial.parity = serial.PARITY_NONE
-        self.serial.stopbits = serial.STOPBITS_ONE
-        self.serial.timeout = 1
-        self.serial.port = self.port
-        self.serial.open()
-        return True
+        self.device = Device(
+            self.address,
+            timeout=1000,
+            baud_rate=9600,
+            data_bits=8,
+            parity=pyvisa.constants.Parity.none,
+            stop_bits=pyvisa.constants.StopBits.one,
+            write_termination="\r\n",
+            read_termination="\n",
+        )
+        return self.device.connect()

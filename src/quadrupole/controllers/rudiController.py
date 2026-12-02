@@ -1,21 +1,33 @@
 import logging
 import math
-
-import numpy as np
-from pyModbusTCP import utils
-from pyModbusTCP.client import ModbusClient
+import struct
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device
+
+# Modbus TCP function codes used by the Rudi PSU.
+_FC_WRITE_SINGLE_REGISTER = 0x06
+_FC_WRITE_MULTIPLE_REGISTERS = 0x10
 
 
 class RudiController(Controller):
+    """Rudi 4-channel PSU.
+
+    The device speaks Modbus TCP (port 502).  It is reached as a raw
+    VISA socket resource (``TCPIP0::<ip>::502::SOCKET``) through the
+    shared :class:`quadrupole.device.Device` transport, so no separate
+    Modbus library is needed; Modbus TCP frames are built and parsed
+    directly over ``write_raw`` / ``read_raw``.
+    """
+
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device: ModbusClient | None = None
-        self.ip: str | None = None
+        self.device: Device | None = None
+        self.address: str | None = config.address
         self.voltageParam: list[str | None] = [None, None, None, None]
         self.voltage: list[float] = [0, 0, 0, 0]
+        self._transaction_id = 0
 
         self.parseConfig()
 
@@ -41,10 +53,8 @@ class RudiController(Controller):
 
     def parseConfig(self):
 
-        if "ip" in self.config.json:
-            self.ip = self.config.json["ip"]
-        else:
-            logging.error("No ip address specified")
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
 
         for param in self.config.params:
@@ -76,21 +86,61 @@ class RudiController(Controller):
             logging.error(f"Invalid param name: {param}")
 
     def connect(self) -> bool:
-        logging.debug(f"Connecting to: {self.ip}")
-        self.device = ModbusClient(host=self.ip, port=502, auto_open=True, auto_close=True)
-        logging.debug("Connected")
-        return True
+        logging.debug(f"Connecting to: {self.address}")
+        self.device = Device(self.address)
+        ret = self.device.connect()
+        if ret:
+            logging.debug("Connected")
+        return ret
+
+    # -- Modbus TCP over the VISA socket ---------------------------------
+
+    def _modbus_request(self, unit_id: int, function_code: int, data: bytes) -> bytes:
+        """Send one Modbus TCP request and return the response PDU data."""
+        assert self.device is not None
+        self._transaction_id = (self._transaction_id + 1) & 0xFFFF
+        # MBAP header: transaction id, protocol id (0), length, unit id.
+        length = 1 + 1 + len(data)
+        header = struct.pack(">HHHB", self._transaction_id, 0, length, unit_id)
+        frame = header + bytes([function_code]) + data
+        logging.debug(f"Modbus frame to unit {unit_id}: {frame.hex()}")
+        self.device.write_raw(frame)
+
+        # Response: 6-byte MBAP header (tid, protocol, length) followed
+        # by `length` bytes (unit id + PDU).
+        response = self._read_exactly(6)
+        _tid, _protocol, resp_length = struct.unpack(">HHH", response)
+        body = self._read_exactly(resp_length)
+        resp_function = body[1]
+        if resp_function == (function_code | 0x80):
+            raise RuntimeError(f"Modbus exception {body[2]} from unit {unit_id}")
+        if resp_function != function_code:
+            raise RuntimeError(f"Unexpected Modbus function {resp_function} from unit {unit_id}")
+        return body[2:]
+
+    def _read_exactly(self, count: int) -> bytes:
+        assert self.device is not None
+        data = b""
+        while len(data) < count:
+            chunk = self.device.read_raw()
+            if not chunk:
+                raise RuntimeError("No data received from Rudi device")
+            data += chunk
+        return data[:count]
+
+    def _write_single_register(self, unit_id: int, address: int, value: int) -> None:
+        self._modbus_request(unit_id, _FC_WRITE_SINGLE_REGISTER, struct.pack(">HH", address, value))
+
+    def _write_multiple_registers(self, unit_id: int, address: int, values: list[int]) -> None:
+        data = struct.pack(">HHB", address, len(values), len(values) * 2)
+        data += b"".join(struct.pack(">H", value) for value in values)
+        self._modbus_request(unit_id, _FC_WRITE_MULTIPLE_REGISTERS, data)
+
+    # -- Rudi protocol ----------------------------------------------------
 
     def changeMode(self, value):
-        assert self.device is not None
-        self.device.unit_id = 1
-        self.device.write_single_register(5, value)
-        self.device.unit_id = 2
-        self.device.write_single_register(5, value)
-        self.device.unit_id = 3
-        self.device.write_single_register(5, value)
-        self.device.unit_id = 4
-        self.device.write_single_register(5, value)
+        for unit_id in (1, 2, 3, 4):
+            self._write_single_register(unit_id, 5, value)
 
     def enableOutputs(self):
         self.setOutput(1, self.voltage[0])
@@ -99,10 +149,8 @@ class RudiController(Controller):
         self.setOutput(4, self.voltage[3])
 
     def setOutput(self, channel, value):
-        assert self.device is not None
         self.voltage[channel - 1] = value
 
-        self.device.unit_id = channel
         mode = 7
         if value >= 0:
             if value < 1500:
@@ -114,12 +162,13 @@ class RudiController(Controller):
                 mode = 6
             else:
                 mode = 4
-        self.device.write_single_register(5, mode)
+        self._write_single_register(channel, 5, mode)
 
-        voltageMilivolts = np.uint32(math.fabs(value) * 1000)
-        words = utils.long_list_to_word([voltageMilivolts])
-
-        self.device.write_multiple_registers(2, words)
+        voltage_millivolts = int(math.fabs(value) * 1000) & 0xFFFFFFFF
+        # uint32 as two big-endian 16-bit registers (high word first),
+        # matching pyModbusTCP's long_list_to_word(..., big_endian=True).
+        words = [(voltage_millivolts >> 16) & 0xFFFF, voltage_millivolts & 0xFFFF]
+        self._write_multiple_registers(channel, 2, words)
 
     def enable(self, state: bool):
         if state:

@@ -11,12 +11,12 @@ dependencies = [
     "PySide6>=6.8",
     "matplotlib>=3.8",
     "numpy>=1.26",
-    "pyModbusTCP>=0.3",
-    "pyserial>=3.5",
-    "python-vxi11>=0.9",
     "pyvisa>=1.14",
-    # xdrlib was removed from the stdlib in Python 3.13; python-vxi11 needs it.
-    "xdrlib3>=0.1.1; python_version >= '3.13'",
+    # Pure-Python VISA backend used for every instrument transport
+    # (LAN/VXI-11, USB, GPIB, serial/ASRL and raw TCP sockets).
+    # Extras pull in pyvisa-py's own backends: pyserial for ASRL,
+    # pyusb for USB and gpib-ctypes for GPIB.
+    "pyvisa-py[serial,usb,gpib-ctypes]>=0.7",
 ]
 
 [project.scripts]

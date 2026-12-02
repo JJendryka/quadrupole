@@ -1,16 +1,15 @@
 import logging
-from typing import Any, cast
-
-import pyvisa
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device, list_resources
 
 
 class AFGController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device: Any = None
+        self.device: Device | None = None
+        self.address: str | None = config.address
         self.amplitudeParam: list[str | None] = [None, None]
         self.offsetParam: list[str | None] = [None, None]
         self.frequencyParam: list[str | None] = [None, None]
@@ -61,27 +60,43 @@ class AFGController(Controller):
         return True
 
     def connect(self) -> bool:
-        if self.device is None:
-            rm = pyvisa.ResourceManager()
-            devices = rm.list_resources()
-            for device in devices:
-                if "USB" in device:
-                    logging.info(f"TEK: Connecting to: {device}")
-                    self.device = cast(Any, rm.open_resource(device))
-                    resp = self.device.query("*IDN?")
-                    if "AFG1062" in resp:
-                        logging.info("TEK: Connected")
-                        self.prepare()
-                        return True
-
-                    else:
-                        self.device.close()
-            else:
-                return False
-        else:
+        if self.device is not None and self.device.is_connected:
             return True
 
+        if self.address is not None:
+            self.device = Device(self.address)
+            if not self.device.connect():
+                return False
+            resp = self.device.query("*IDN?")
+            if "AFG1062" in resp:
+                logging.info("TEK: Connected")
+                self.prepare()
+                return True
+            logging.error(f"Unexpected device at {self.address}: {resp}")
+            self.device.close()
+            self.device = None
+            return False
+
+        # No address configured: fall back to scanning USB resources
+        # for an AFG1062 (legacy behaviour).
+        for resource in list_resources():
+            if "USB" not in resource:
+                continue
+            logging.info(f"TEK: Connecting to: {resource}")
+            device = Device(resource)
+            if not device.connect():
+                continue
+            resp = device.query("*IDN?")
+            if "AFG1062" in resp:
+                logging.info("TEK: Connected")
+                self.device = device
+                self.prepare()
+                return True
+            device.close()
+        return False
+
     def adjust(self, param: str, value: float) -> None:
+        assert self.device is not None
         if param == self.amplitudeParam[0]:
             self.amplitude[0] = value
             self.device.write(f"SOURce1:VOLTage:LEVel:IMMediate:AMPLitude {int(value * 1000):.0f}mVpp")
@@ -102,12 +117,14 @@ class AFGController(Controller):
             self.device.write(f"SOURce2:FREQuency:FIXed {value:.0f}Hz")
 
     def prepare(self) -> None:
+        assert self.device is not None
         if "waveformOne" in self.config.json:
             self.device.write(f"SOURce1:FUNCtion:SHAPe {self.config.json['waveformOne']}")
         if "waveformTwo" in self.config.json:
             self.device.write(f"SOURce2:FUNCtion:SHAPe {self.config.json['waveformTwo']}")
 
     def enable(self, state: bool):
+        assert self.device is not None
         if state:
             self.device.write("OUTPut1:STATe ON")
             self.device.write("OUTPut2:STATe ON")

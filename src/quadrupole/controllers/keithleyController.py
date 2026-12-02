@@ -1,17 +1,16 @@
 import logging
-from typing import Any, cast
-
-import pyvisa
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device, list_resources
 
 
 class KeithleyController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
 
-        self.device: Any = None
+        self.device: Device | None = None
+        self.address: str | None = config.address
         self.is_cc = False
 
         self.current = 0
@@ -69,6 +68,7 @@ class KeithleyController(Controller):
                 self.voltageParam = param.name
 
     def adjust(self, param: str, value: float) -> None:
+        assert self.device is not None
         if param == self.currentParam and self.is_cc:
             self.current = value
             self.device.write(f"B{value:.2E},0,0X")
@@ -80,37 +80,57 @@ class KeithleyController(Controller):
         else:
             logging.error("Wrong param name")
 
-    def connect(self) -> bool:
-        if self.device is None:
-            rm = pyvisa.ResourceManager()
-            devices = rm.list_resources()
-            for device in devices:
-                if "GPIB" in device:
-                    logging.info(f"Connecting to {device}")
-                    try:
-                        self.device = cast(Any, rm.open_resource(device))
+    def _setup(self) -> None:
+        assert self.device is not None
+        self.device.write("J0X")  # Restore default settings
+        self.device.write("N0X")  # Standby mode
+        self.device.write("G4,2,0X")  # Setup communication format
+        self.device.write("S3")  # Linecycle integration
 
-                        self.device.write("J0X")  # Restore default settings
-                        self.device.write("N0X")  # Standby mode
-                        self.device.write("G4,2,0X")  # Setup communication format
-                        self.device.write("S3")  # Linecycle integration
-
-                        if self.is_cc:
-                            self.device.write("F1,0X")  # Setup DC I Bias
-                            self.device.write("L1100,0X")  # Setup auto range
-                        else:
-                            self.device.write("F0,0X")  # Setup DC V Bias
-                            self.device.write("L1,0X")  # Setup auto range
-
-                        return True
-                    except Exception:
-                        return False
-            else:
-                return False
+        if self.is_cc:
+            self.device.write("F1,0X")  # Setup DC I Bias
+            self.device.write("L1100,0X")  # Setup auto range
         else:
+            self.device.write("F0,0X")  # Setup DC V Bias
+            self.device.write("L1,0X")  # Setup auto range
+
+    def connect(self) -> bool:
+        if self.device is not None and self.device.is_connected:
             return True
 
+        if self.address is not None:
+            logging.info(f"Connecting to {self.address}")
+            self.device = Device(self.address)
+            if not self.device.connect():
+                return False
+            try:
+                self._setup()
+                return True
+            except Exception:
+                logging.exception(f"Failed to set up Keithley at {self.address}")
+                return False
+
+        # No address configured: fall back to scanning GPIB resources
+        # (legacy behaviour).
+        for resource in list_resources():
+            if "GPIB" not in resource:
+                continue
+            logging.info(f"Connecting to {resource}")
+            device = Device(resource)
+            if not device.connect():
+                continue
+            try:
+                self.device = device
+                self._setup()
+                return True
+            except Exception:
+                device.close()
+                self.device = None
+                return False
+        return False
+
     def enable(self, state: bool):
+        assert self.device is not None
         if state:
             self.device.write("N1X")
             self.device.write("H0X")
@@ -119,6 +139,7 @@ class KeithleyController(Controller):
             self.device.write("H0X")
 
     def read(self, param: str) -> float:
+        assert self.device is not None
         if param == self.voltageParam and self.is_cc:
             val = float(self.device.read().strip())
             return val
