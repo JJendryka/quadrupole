@@ -15,12 +15,12 @@ class SweepWidget(QWidget):
         self.ui = Ui_sweepWidget()
         self.ui.setupUi(self)
 
-        self.selectedOne: str = None
-        self.selectedTwo: str = None
+        self.selectedOne: str | None = None
+        self.selectedTwo: str | None = None
 
         self.selectingCallbackEnabled = True
 
-        self.params: dict[str, ParamConfig] = None
+        self.params: dict[str, ParamConfig] = {}
 
         self.ui.sweepOneMinEdit.setValidator(FLOAT_VALIDATOR)
         self.ui.sweepOneMaxEdit.setValidator(FLOAT_VALIDATOR)
@@ -97,11 +97,11 @@ class SweepWidget(QWidget):
         # Select the correct one
         if self.selectedOne is not None:
             self.ui.sweepOneCombobox.setCurrentIndex(
-                self.ui.sweepOneCombobox.findText(self.params[self.selectedOne].name)
+                self.ui.sweepOneCombobox.findText(self.params[self.selectedOne].name or "")
             )
         if self.selectedTwo is not None:
             self.ui.sweepTwoCombobox.setCurrentIndex(
-                self.ui.sweepTwoCombobox.findText(self.params[self.selectedTwo].name)
+                self.ui.sweepTwoCombobox.findText(self.params[self.selectedTwo].name or "")
             )
         # Re-enable callback
         self.selectingCallbackEnabled = True

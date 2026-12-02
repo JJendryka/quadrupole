@@ -6,8 +6,8 @@ class DummyController(Controller):
         self.value: float = 0
         self.config = config
 
-        self.value_name: str = None
-        self.value_name_out: str = None
+        self.value_name: str | None = None
+        self.value_name_out: str | None = None
 
         self.parseConfig()
 
@@ -31,11 +31,11 @@ class DummyController(Controller):
         return {"dummy": "-", "dummy_out": "-"}
 
     @staticmethod
-    def getMinDict() -> dict[str, bool]:
+    def getMinDict() -> dict[str, float]:
         return {}
 
     @staticmethod
-    def getMaxDict() -> dict[str, bool]:
+    def getMaxDict() -> dict[str, float]:
         return {}
 
     def adjust(self, param: str, value: float) -> None:
@@ -49,3 +49,4 @@ class DummyController(Controller):
             return self.value
         elif param == self.value_name_out:
             return self.value * 2
+        return 0.0

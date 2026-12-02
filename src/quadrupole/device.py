@@ -1,5 +1,6 @@
 import logging
 import sys
+from typing import Any
 
 import pyvisa
 
@@ -16,36 +17,34 @@ import vxi11
 
 
 class Device:
-    def __init__(self, ip=None, usb=None):
-        self.device = None
+    def __init__(self, ip: str | None = None, usb: str | None = None):
+        # pyvisa Resource and vxi11 Instrument have incompatible APIs
+        # (write/query vs ask), so the handle is intentionally Any.
+        self.device: Any = None
         self.ip = ip
         self.usb = usb
 
-    def write(self, msg):
+    def write(self, msg: str) -> None:
         logging.debug(f"Message send: {msg} to {self.ip} {self.usb}")
-        if self.ip is not None:
-            self.device.write(msg)
-        elif self.usb is not None:
-            self.device.write(msg)
+        assert self.device is not None
+        self.device.write(msg)
 
-    def ask(self, msg):
+    def ask(self, msg: str) -> str:
         logging.debug(f"Message asked: {msg} to {self.ip} {self.usb}")
+        assert self.device is not None
         if self.ip is not None:
             ret = self.device.ask(msg)
-        elif self.usb is not None:
+        else:
             ret = self.device.query(msg)
         logging.debug(f"Message received: {ret.strip()} from {self.ip} {self.usb}")
         return ret
 
-    def read_raw(self):
+    def read_raw(self) -> Any:
         logging.debug("Reading raw bytes")
-        if self.ip is not None:
-            ret = self.device.read_raw()
-        elif self.usb is not None:
-            ret = self.device.read_raw()
-        return ret
+        assert self.device is not None
+        return self.device.read_raw()
 
-    def connect(self):
+    def connect(self) -> bool:
         if self.ip is not None:
             try:
                 self.device = vxi11.Instrument(self.ip)
@@ -58,8 +57,8 @@ class Device:
             try:
                 rm = pyvisa.ResourceManager()
                 self.device = rm.open_resource(self.usb)
-
                 return True
             except Exception:
                 logging.error(f"Couldn't connect to {self.ip}")
                 return False
+        return False

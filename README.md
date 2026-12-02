@@ -30,9 +30,10 @@ uv run quadrupole -c configs/quadrupole.json
 ## Development
 
 ```sh
-uv sync --group dev   # also install dev tools (ruff)
+uv sync --group dev   # also install dev tools (ruff, ty)
 uv run ruff check src/
 uv run ruff format --check src/   # or: uv run ruff format src/
+uv run ty check src/
 ```
 
 - Code lives in [`src/quadrupole/`](src/quadrupole/) (src layout).

@@ -35,7 +35,7 @@ class CustomFormatter(logging.Formatter):
 
 
 def setup_logging(level: str) -> None:
-    numeric_level = getattr(logging, level.upper(), None)
+    numeric_level = getattr(logging, level.upper(), logging.WARNING)
     logging.basicConfig(level=logging.DEBUG, filename="log.txt", filemode="w")
     logging.getLogger("matplotlib").setLevel(logging.WARNING)
     logging.getLogger("pyvisa").setLevel(logging.WARNING)

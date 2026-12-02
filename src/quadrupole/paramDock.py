@@ -36,14 +36,15 @@ class ParamDock(QWidget):
     def fill(self, params: dict[str, ParamConfig]):
         self.params = params
         for i, param in enumerate(params.values()):
+            assert param.name is not None
             self.nameLabels[param.name] = QLabel(f"{param.name}:")
-            self.nameLabels[param.name].setAlignment(Qt.AlignRight)
+            self.nameLabels[param.name].setAlignment(Qt.AlignmentFlag.AlignRight)
 
             self.valueLabels[param.name] = QLabel("0.00E+00")
-            self.valueLabels[param.name].setAlignment(Qt.AlignRight)
+            self.valueLabels[param.name].setAlignment(Qt.AlignmentFlag.AlignRight)
 
             self.unitLabels[param.name] = QLabel(f"[{param.unit}]")
-            self.unitLabels[param.name].setAlignment(Qt.AlignLeft)
+            self.unitLabels[param.name].setAlignment(Qt.AlignmentFlag.AlignLeft)
 
             if param.editable:
                 # Add to editable table and add lineedit and button
@@ -60,12 +61,10 @@ class ParamDock(QWidget):
                 self.pushButtons[param.name].setFixedWidth(50)
                 self.layoutEditable.addWidget(self.pushButtons[param.name], i, 4)
 
-                # Weird lambda to capture id
-                self.pushButtons[param.name].clicked.connect(
-                    (lambda identifier: lambda _: self.setValue(identifier))(param.name)
-                )
+                # Bind param.name as default arg to capture this iteration's value.
+                self.pushButtons[param.name].clicked.connect(lambda _, identifier=param.name: self.setValue(identifier))
                 self.lineEdits[param.name].returnPressed.connect(
-                    (lambda identifier: lambda: self.setValue(identifier))(param.name)
+                    lambda identifier=param.name: self.setValue(identifier)
                 )
 
             else:
@@ -77,7 +76,7 @@ class ParamDock(QWidget):
         # Add editable table
         self.verticalLayout.addLayout(self.layoutEditable)
         # Add spacer
-        self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding)
+        self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacer)
         # Add not editable table
         self.verticalLayout.addLayout(self.layoutNotEditable)

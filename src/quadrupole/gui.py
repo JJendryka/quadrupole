@@ -47,7 +47,7 @@ class Main(QMainWindow):
 
         self.executorThread.start()
 
-        self.fileSweepParams: list(str) = []
+        self.fileSweepParams: list[str] = []
         self.fileSweepSteps: int = 0
 
     # Initialize everything such as ParamDock, SweepWidget
@@ -170,6 +170,8 @@ class Main(QMainWindow):
                 self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked()
                 and self.ui.sweepWidget.ui.sweepTwoCheckbox.isChecked()
             ):
+                assert self.ui.sweepWidget.selectedOne is not None
+                assert self.ui.sweepWidget.selectedTwo is not None
                 self.ui.threeDChart.setRanges(
                     self.ui.sweepWidget.selectedOne,
                     self.ui.sweepWidget.selectedTwo,
@@ -282,7 +284,7 @@ class Main(QMainWindow):
                 self.fileSweepParams = []
                 for name in header:
                     param = next((param for param in self.params.values() if param.name == name), None)
-                    if param is not None:
+                    if param is not None and param.name is not None:
                         self.fileSweepParams.append(param.name)
                     else:
                         logging.error(f'No param named "{name}" found')

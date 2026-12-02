@@ -10,32 +10,32 @@ from quadrupole.controllers.controller import Controller
 class EuroController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device = None
-        self.port = None
+        self.device: serial.Serial | None = None
+        self.port: str | None = None
 
-        self.pidSetpointParam = None
-        self.pidEnableParam = None
-        self.pidPParam = None
-        self.pidIParam = None
-        self.pidDParam = None
-        self.genAmplitudeParam = [None, None]
-        self.genFreqParam = [None, None]
-        self.voltmeterVoltageParam = [None, None, None, None]
-        self.HVPSUVoltageParam = [None, None, None, None]
-        self.SourcePSUSetVoltParam = None
-        self.SourcePSUSetCurrParam = None
-        self.SourcePSUMeasVoltParam = None
-        self.SourcePSUMeasCurrParam = None
+        self.pidSetpointParam: str | None = None
+        self.pidEnableParam: str | None = None
+        self.pidPParam: str | None = None
+        self.pidIParam: str | None = None
+        self.pidDParam: str | None = None
+        self.genAmplitudeParam: list[str | None] = [None, None]
+        self.genFreqParam: list[str | None] = [None, None]
+        self.voltmeterVoltageParam: list[str | None] = [None, None, None, None]
+        self.HVPSUVoltageParam: list[str | None] = [None, None, None, None]
+        self.SourcePSUSetVoltParam: str | None = None
+        self.SourcePSUSetCurrParam: str | None = None
+        self.SourcePSUMeasVoltParam: str | None = None
+        self.SourcePSUMeasCurrParam: str | None = None
 
         self.pidSetpoint = 0
         self.pidEnabled = False
         self.pidP = 10
         self.pidI = 1000
         self.pidD = 0
-        self.genAmplitude = [0, 0]
-        self.genFreq = [0, 0]
-        self.voltmeterVoltage = [0, 0, 0, 0]
-        self.HVPSUVoltage = [0, 0, 0, 0]
+        self.genAmplitude: list[float] = [0, 0]
+        self.genFreq: list[float] = [0, 0]
+        self.voltmeterVoltage: list[float] = [0, 0, 0, 0]
+        self.HVPSUVoltage: list[float] = [0, 0, 0, 0]
         self.SourcePSUSetVolt = 0
         self.SourcePSUSetCurr = 0
         self.SourcePSUMeasVolt = 0
@@ -142,6 +142,8 @@ class EuroController(Controller):
             logging.error("No port specified")
             return False
         for param in self.config.params:
+            assert param.type is not None
+            assert param.json is not None
             if param.type in self.nChannelsDict.keys():
                 if self.nChannelsDict[param.type] == 1:
                     if param.type == "source_PSU_set_voltage":
@@ -182,6 +184,7 @@ class EuroController(Controller):
 
     def connect(self) -> bool:
         if self.device is None:
+            assert self.port is not None
             self.device = serial.Serial(
                 self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=1, writeTimeout=1
             )
@@ -218,6 +221,7 @@ class EuroController(Controller):
     def send_command(self, command):
         cmd = command + "\n"
         logging.debug(f"Command sent: {cmd}")
+        assert self.device is not None
         self.device.flushInput()
         self.device.write(cmd.encode())
         self.device.flushOutput()
@@ -230,6 +234,7 @@ class EuroController(Controller):
             cmd = querry + "\n"
             ret = None
             try:
+                assert self.device is not None
                 self.device.flushInput()
                 self.device.write(cmd.encode())
                 logging.debug(f"Querry sent: {cmd}")
@@ -239,6 +244,7 @@ class EuroController(Controller):
                 self.device.readline().decode()
                 logging.debug(f"Received: {ret}")
             except Exception:
+                assert self.device is not None
                 self.device.close()
                 time.sleep(2)
                 self.device = serial.Serial(
@@ -251,11 +257,13 @@ class EuroController(Controller):
                     writeTimeout=1,
                 )
             try:
+                assert ret is not None
                 value = float(ret)
             except Exception:
                 time.sleep(1)
                 try:
-                    if "ERROR" in ret:
+                    if ret is not None and "ERROR" in ret:
+                        assert self.device is not None
                         logging.info("Error received: %s", self.device.readline().decode())
                 except Exception:
                     logging.error("Failed to read error")
@@ -360,3 +368,4 @@ class EuroController(Controller):
                 return monochannelParam[1]
 
         logging.error(f"Invalid param name {param}")
+        return 0.0

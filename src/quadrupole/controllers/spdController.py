@@ -9,13 +9,13 @@ class SPDController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
 
-        self.device: Device = None
+        self.device: Device | None = None
 
-        self.currentParam = [None, None]
-        self.voltageParam = [None, None]
+        self.currentParam: list[str | None] = [None, None]
+        self.voltageParam: list[str | None] = [None, None]
 
-        self.ip = None
-        self.usb = None
+        self.ip: str | None = None
+        self.usb: str | None = None
 
         ret = self.parseConfig()
         if ret is None:
@@ -51,6 +51,7 @@ class SPDController(Controller):
             return False
 
         for param in self.config.params:
+            assert param.json is not None
             if param.json.get("channel", 0) == 1 or param.json.get("channel", 0) == 2:
                 if param.type == "current":
                     self.currentParam[param.json["channel"] - 1] = param.name
@@ -64,6 +65,7 @@ class SPDController(Controller):
         return True
 
     def adjust(self, param: str, value: float) -> None:
+        assert self.device is not None
         if param == self.currentParam[0]:
             self.device.write(f"CH1:CURR {value:.3f}")
         elif param == self.voltageParam[0]:
@@ -81,10 +83,12 @@ class SPDController(Controller):
         return ret
 
     def enable(self, state: bool):
+        assert self.device is not None
         self.device.write(f"OUTP CH1,{'ON' if state else 'OFF'}")
         self.device.write(f"OUTP CH2,{'ON' if state else 'OFF'}")
 
     def read(self, param: str) -> float:
+        assert self.device is not None
         if param == self.currentParam[0]:
             return float(self.device.ask("MEAS:CURR? CH1"))
         elif param == self.voltageParam[0]:
@@ -95,3 +99,4 @@ class SPDController(Controller):
             return float(self.device.ask("MEAS:VOLT? CH2"))
         else:
             logging.error("Wrong param name")
+            return 0.0

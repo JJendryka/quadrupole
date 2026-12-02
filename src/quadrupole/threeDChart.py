@@ -22,7 +22,7 @@ class MplCanvas(FigureCanvasQTAgg):
 class ThreeDChart(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.ui = None
+        self.ui: Any = None
 
         self.xMin: float = 0
         self.xMax: float = 1
@@ -34,18 +34,18 @@ class ThreeDChart(QWidget):
         self.xDataMin: float = 0
         self.xDataMax: float = 1
         self.xDataSteps: int = 2
-        self.xParam: str = None
+        self.xParam: str | None = None
         self.yDataMin: float = 0
         self.yDataMax: float = 1
         self.yDataSteps: int = 2
-        self.yParam: str = None
+        self.yParam: str | None = None
 
         self.data: dict[str, Any] = {}
-        self.params: dict[str, ParamConfig] = None
+        self.params: dict[str, ParamConfig] = {}
 
-        self.plotWidget = None
-        self.imshow = None
-        self.selected = None
+        self.plotWidget: Any = None
+        self.imshow: Any = None
+        self.selected: str | None = None
 
     def setup(self, params: dict[str, ParamConfig]):
         self.params = params
@@ -54,7 +54,7 @@ class ThreeDChart(QWidget):
 
         # Add params to combobox
         for param in self.params.values():
-            self.ui.zAxisCombobox.addItem(param.name)
+            self.ui.zAxisCombobox.addItem(param.name or "")
 
         # Setup empty data matrixes
         for param in self.params.keys():
@@ -122,8 +122,9 @@ class ThreeDChart(QWidget):
 
         self.createLabels()
 
-        self.plotWidget.axes.set_xlabel(self.params[self.xParam].name)
-        self.plotWidget.axes.set_ylabel(self.params[self.yParam].name)
+        assert self.xParam is not None and self.yParam is not None
+        self.plotWidget.axes.set_xlabel(self.params[self.xParam].name or "")
+        self.plotWidget.axes.set_ylabel(self.params[self.yParam].name or "")
         # self.plotWidget.fig.tight_layout()
 
     def addData(self, packet: DataPacket):
@@ -137,6 +138,7 @@ class ThreeDChart(QWidget):
         self.draw()
 
     def draw(self):
+        assert self.selected is not None
         # Normalize data to [0, 1]
         data = self.data[self.selected]
         if self.ui.scaleZCheckbox.isChecked() and not np.all(np.isnan(data)):

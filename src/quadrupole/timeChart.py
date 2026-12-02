@@ -10,7 +10,7 @@ class TimeChart(CustomChart):
 
         self.ui.horizontalLayout.replaceWidget(self.ui.chart, self.chartView)
 
-    def updateSeries(self, packet: DataPacket()):
+    def updateSeries(self, packet: DataPacket):
         for identifier in packet.data.keys():
             self.series[identifier].append(self.timestamps[-1], packet.data[identifier])
 

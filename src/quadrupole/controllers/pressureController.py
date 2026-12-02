@@ -5,9 +5,9 @@ from quadrupole.controllers.controller import Controller
 
 class PressureController(Controller):
     def __init__(self, config):
-        self.serial = None
-        self.port = None
-        self.name: str = None
+        self.serial: serial.Serial | None = None
+        self.port: str | None = None
+        self.name: str | None = None
         self.config = config
         self.parseConfig()
 
@@ -34,16 +34,17 @@ class PressureController(Controller):
         }
 
     @staticmethod
-    def getMinDict() -> dict[str, bool]:
+    def getMinDict() -> dict[str, float]:
         return {}
 
     @staticmethod
-    def getMaxDict() -> dict[str, bool]:
+    def getMaxDict() -> dict[str, float]:
         return {}
 
     def read(self, param: str) -> float:
         if param == self.name:
             print(f"Reading from pressure gauge. {self.port} {self.name}")
+            assert self.serial is not None
             self.serial.write("PRI?\r\n".encode("ASCII"))
             ret = self.serial.readline().decode("ASCII")
             print(ret)
@@ -52,11 +53,13 @@ class PressureController(Controller):
             else:
                 ret = float(ret.split(" ")[1][:-6])
             return ret
+        return 0.0
 
     def adjust(self, param: str, value: float) -> None:
         if param == self.name:
             if value > 2e-2:
                 value = 2e-2
+            assert self.serial is not None
             self.serial.write(f"PRS={value:.2E}\r\n".encode("ASCII"))
 
     def connect(self) -> bool:

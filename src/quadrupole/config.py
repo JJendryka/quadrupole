@@ -1,14 +1,16 @@
 import json
 import logging
+from pathlib import Path
+from typing import Any
 
 
 class Config:
-    def __init__(self, filename):
-        self.name: str = None
-        self.defaults: dict = {}
-        self.controllers: list = []
+    def __init__(self, filename: str | Path):
+        self.name: str | None = None
+        self.defaults: dict[str, Any] = {}
+        self.controllers: list[ControllerConfig] = []
 
-        self.json = self.load_config(filename)
+        self.json: dict[str, Any] | None = self.load_config(filename)
         if self.json is None:
             return
 
@@ -19,7 +21,7 @@ class Config:
         logging.info("Parsed config")
 
     @staticmethod
-    def load_config(filename):
+    def load_config(filename: str | Path) -> dict[str, Any] | None:
         try:
             with open(filename) as f:
                 data = json.load(f)
@@ -29,7 +31,8 @@ class Config:
             logging.critical(f"Couldn't load config file: {filename}")
             return None
 
-    def parse_controllers(self):
+    def parse_controllers(self) -> None:
+        assert self.json is not None
         if "controllers" in self.json and isinstance(self.json["controllers"], list):
             for controller in self.json["controllers"]:
                 self.controllers.append(ControllerConfig(controller, self))
@@ -40,9 +43,9 @@ class Config:
 
 
 class ControllerConfig:
-    def __init__(self, json, parent):
-        self.type: str = None
-        self.params: list = []
+    def __init__(self, json: dict[str, Any], parent: Config):
+        self.type: str | None = None
+        self.params: list[ParamConfig] = []
 
         self.json = json
         self.parent = parent
@@ -51,7 +54,7 @@ class ControllerConfig:
 
         logging.info(f"Parsed config for {self.type} controller")
 
-    def parse(self):
+    def parse(self) -> None:
         if "type" in self.json:
             self.type = self.json["type"]
         else:
@@ -67,20 +70,24 @@ class ControllerConfig:
 
 
 class ParamConfig:
-    def __init__(self, json=None, parent=None):
-        self.type: str = None
-        self.name: str = None
-        self.unit: str = None
-        self.editable: bool = None
+    def __init__(
+        self,
+        json: dict[str, Any] | None = None,
+        parent: ControllerConfig | None = None,
+    ):
+        self.type: str | None = None
+        self.name: str | None = None
+        self.unit: str | None = None
+        self.editable: bool | None = None
 
         self.json = json
-        self.parent: ControllerConfig = parent
+        self.parent: ControllerConfig | None = parent
 
-        self.default: float = None
-        self.min: float = None
-        self.max: float = None
-        self.eval_set: str = None
-        self.eval_get: str = None
+        self.default: float | None = None
+        self.min: float | None = None
+        self.max: float | None = None
+        self.eval_set: str | None = None
+        self.eval_get: str | None = None
 
         self.depending: bool = False
 
@@ -88,7 +95,9 @@ class ParamConfig:
             self.parse()
             logging.info(f"Parsed config for {self.name} parameter")
 
-    def parse(self):
+    def parse(self) -> None:
+        assert self.json is not None
+        assert self.parent is not None
         if "type" in self.json:
             self.type = self.json["type"]
         else:

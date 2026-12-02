@@ -11,17 +11,17 @@ EOL = "\x0a"
 class FYController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device = None
-        self.port = None
-        self.amplitudeParam: [str, str] = [None, None]
-        self.offsetParam: [str, str] = [None, None]
-        self.frequencyParam: [str, str] = [None, None]
+        self.device: serial.Serial | None = None
+        self.port: str | None = None
+        self.amplitudeParam: list[str | None] = [None, None]
+        self.offsetParam: list[str | None] = [None, None]
+        self.frequencyParam: list[str | None] = [None, None]
 
-        self.amplitude: [float, float] = [0, 0]
-        self.offset: [float, float] = [0, 0]
-        self.frequency: [float, float] = [0, 0]
+        self.amplitude: list[float] = [0, 0]
+        self.offset: list[float] = [0, 0]
+        self.frequency: list[float] = [0, 0]
 
-        self.waveform = [None, None]
+        self.waveform: list[str | None] = [None, None]
 
         self.parseConfig()
 
@@ -52,6 +52,7 @@ class FYController(Controller):
             logging.error("No port specified")
             return False
         for param in self.config.params:
+            assert param.json is not None
             if param.json.get("channel", 0) == 1 or param.json.get("channel", 0) == 2:
                 if param.type == "amplitude":
                     self.amplitudeParam[param.json["channel"] - 1] = param.name
@@ -68,6 +69,7 @@ class FYController(Controller):
 
     def connect(self) -> bool:
         if self.device is None:
+            assert self.port is not None
             self.device = serial.Serial(
                 self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=5
             )
@@ -99,6 +101,7 @@ class FYController(Controller):
         channel = "M" if channel == 1 else "F"
         cmd = "W" + channel + command + EOL
         logging.debug(f"Command send: {cmd}")
+        assert self.device is not None
         self.device.write(cmd.encode())
 
     def set_frequency(self, frequency, channel):
@@ -133,3 +136,4 @@ class FYController(Controller):
             return self.frequency[1]
         else:
             logging.error(f"Invalid param name {param}")
+            return 0.0

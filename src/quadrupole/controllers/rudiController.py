@@ -12,10 +12,10 @@ from quadrupole.controllers.controller import Controller
 class RudiController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device = None
-        self.ip = None
-        self.voltageParam = [None, None, None, None]
-        self.voltage = [None, None, None, None]
+        self.device: ModbusClient | None = None
+        self.ip: str | None = None
+        self.voltageParam: list[str | None] = [None, None, None, None]
+        self.voltage: list[float] = [0, 0, 0, 0]
 
         self.parseConfig()
 
@@ -48,6 +48,7 @@ class RudiController(Controller):
             return False
 
         for param in self.config.params:
+            assert param.json is not None
             if param.json.get("channel", 0) in [1, 2, 3, 4]:
                 if param.type == "voltage":
                     self.voltageParam[param.json["channel"] - 1] = param.name
@@ -81,6 +82,7 @@ class RudiController(Controller):
         return True
 
     def changeMode(self, value):
+        assert self.device is not None
         self.device.unit_id = 1
         self.device.write_single_register(5, value)
         self.device.unit_id = 2
@@ -97,6 +99,7 @@ class RudiController(Controller):
         self.setOutput(4, self.voltage[3])
 
     def setOutput(self, channel, value):
+        assert self.device is not None
         self.voltage[channel - 1] = value
 
         self.device.unit_id = channel
@@ -135,3 +138,4 @@ class RudiController(Controller):
             return self.voltage[3]
         else:
             logging.error(f"Invalid param name: {param}")
+            return 0.0

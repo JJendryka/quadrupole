@@ -3,6 +3,7 @@ import datetime
 import logging
 import os.path
 import time
+from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
@@ -27,33 +28,33 @@ class Executor(QObject):
     stoped = Signal()
     controllersConnected = Signal(object)
 
-    def __init__(self, config, parent: QObject = None):
+    def __init__(self, config, parent: QObject | None = None):
         super().__init__(parent)
 
         self.config: Config = config
 
-        self.controllerTemplates: dict[str, Controller] = {}
+        self.controllerTemplates: dict[str, type[Controller]] = {}
         self.controllers: dict[str, Controller] = {}
         self.params: dict[str, ParamConfig] = {}
-        self.timer = None
+        self.timer: QTimer | None = None
         self.delay = 0.1
         self.counter = 0
         self.startTime = time.time()
-        self.paramValues: dict[str, float] = {}
+        self.paramValues: dict[str, float | None] = {}
 
-        self.file = None
-        self.title = None
-        self.comment = None
+        self.file: Any = None
+        self.title: str | None = None
+        self.comment: str | None = None
 
         self.sweepOneEnabled: bool = False
-        self.sweepOneParam: str = None
+        self.sweepOneParam: str | None = None
         self.sweepOneMin: float = 0
         self.sweepOneMax: float = 0
         self.sweepOneSteps: int = 2
         self.sweepOneLog: bool = False
 
         self.sweepTwoEnabled: bool = False
-        self.sweepTwoParam: str = None
+        self.sweepTwoParam: str | None = None
         self.sweepTwoMin: float = 0
         self.sweepTwoMax: float = 0
         self.sweepTwoSteps: int = 2
@@ -62,7 +63,7 @@ class Executor(QObject):
         self.fileSweepEnabled: bool = False
         self.fileSweepName: str = ""
 
-        self.fileSweepData: dict(str, list(float)) = {}
+        self.fileSweepData: dict[str, list[float]] = {}
         self.fileSweepSteps: int = 0
 
         self.sweepTwoValue = 0
@@ -71,10 +72,11 @@ class Executor(QObject):
         self.b = 0
         self.c = 0
         self.d = 0
-        self.depending = []
+        self.depending: list[str] = []
 
         for controller in self.config.controllers:
             for param in controller.params:
+                assert param.name is not None
                 self.params[param.name] = param
                 self.paramValues[param.name] = None
 
@@ -91,6 +93,7 @@ class Executor(QObject):
         self.controllerTemplates[PressureController.getName()] = PressureController
 
         for controller in self.config.controllers:
+            assert controller.type is not None
             self.addController(self.controllerTemplates[controller.type](controller), controller)
 
     def addController(self, controller: Controller, config: ControllerConfig) -> None:
@@ -102,6 +105,8 @@ class Executor(QObject):
 
             # For each param in config for this controller
             for param in config.params:
+                assert param.name is not None
+                assert param.type is not None
                 # Assosiate name of param with controller
                 self.controllers[param.name] = controller
 
@@ -145,6 +150,7 @@ class Executor(QObject):
         else:
             logging.error(f'"{config.type}" controller did not connect')
 
+        assert self.config.json is not None
         # Add delay param so that it can be editable
         self.params["Delay"] = ParamConfig()
         self.params["Delay"].name = "Delay"
@@ -187,6 +193,8 @@ class Executor(QObject):
 
         for param in self.params.values():
             if param.editable:
+                assert param.name is not None
+                assert param.default is not None
                 self.adjust(param.name, param.default)
 
         self.timer = QTimer()
@@ -196,6 +204,7 @@ class Executor(QObject):
         self.controllersConnected.emit(self.params)
 
     def loop(self):
+        assert self.timer is not None
         self.timer.stop()
 
         self.setParameters()
@@ -213,6 +222,7 @@ class Executor(QObject):
             line += str(value) + "\t"
         line += datetime.datetime.now().strftime("%d-%m-%y %H:%M:%S.%f")
         line += "\n"
+        assert self.file is not None
         self.file.write(line)
 
         self.measured.emit(packet)
@@ -220,6 +230,7 @@ class Executor(QObject):
 
         if self.sweepTwoEnabled:
             if self.counter % self.sweepOneSteps == 0:
+                assert self.file is not None
                 self.file.close()
                 self.file = None
 
@@ -254,11 +265,10 @@ class Executor(QObject):
         if param == "d":
             return self.d
         value = self.controllers[param].read(param)
-        if self.params[param].eval_get is not None:
+        eval_get = self.params[param].eval_get
+        if eval_get is not None:
             print(value, self.a)
-            value = eval(
-                self.params[param].eval_get, {}, {"x": value, "a": self.a, "b": self.b, "c": self.c, "d": self.d}
-            )
+            value = eval(eval_get, {}, {"x": value, "a": self.a, "b": self.b, "c": self.c, "d": self.d})
         return value
 
     def setParameters(self) -> None:
@@ -275,6 +285,7 @@ class Executor(QObject):
                 value = (sweepOneIndex / (self.sweepOneSteps - 1)) * (
                     self.sweepOneMax - self.sweepOneMin
                 ) + self.sweepOneMin
+            assert self.sweepOneParam is not None
             self.adjust(self.sweepOneParam, value)
 
         if self.sweepTwoEnabled:
@@ -288,6 +299,7 @@ class Executor(QObject):
                     self.sweepTwoMax - self.sweepTwoMin
                 ) + self.sweepTwoMin
             self.sweepTwoValue = value
+            assert self.sweepTwoParam is not None
             self.adjust(self.sweepTwoParam, value)
 
         if self.fileSweepEnabled:
@@ -295,7 +307,9 @@ class Executor(QObject):
                 self.adjust(param, values[self.counter])
 
         for param in self.depending:
-            self.adjust(param, self.paramValues[param])
+            param_value = self.paramValues[param]
+            assert param_value is not None
+            self.adjust(param, param_value)
 
     @Slot(str, float)
     def adjust(self, param: str, value: float) -> None:
@@ -313,25 +327,25 @@ class Executor(QObject):
             self.paramValues[param] = value
 
             # Evaluate custom expression
-            if self.params[param].eval_set is not None:
-                value = eval(
-                    self.params[param].eval_set, {}, {"x": value, "a": self.a, "b": self.b, "c": self.c, "d": self.d}
-                )
+            eval_set = self.params[param].eval_set
+            if eval_set is not None:
+                value = eval(eval_set, {}, {"x": value, "a": self.a, "b": self.b, "c": self.c, "d": self.d})
 
             # Check safety margins
-            if self.params[param].min is not None:
-                if value < self.params[param].min:
-                    value = self.params[param].min
-                    logging.warn(f"Minimal value for {param} exceeded")
-            if self.params[param].max is not None:
-                if value > self.params[param].max:
-                    value = self.params[param].max
-                    logging.warn(f"Maximal value for {param} exceeded")
+            param_min = self.params[param].min
+            if param_min is not None and value < param_min:
+                value = param_min
+                logging.warning(f"Minimal value for {param} exceeded")
+            param_max = self.params[param].max
+            if param_max is not None and value > param_max:
+                value = param_max
+                logging.warning(f"Maximal value for {param} exceeded")
 
             self.controllers[param].adjust(param, value)
 
     @Slot(str, str)
     def start(self, title, comment) -> None:
+        assert self.timer is not None
         self.timer.start()
         self.startTime = time.time()
 
@@ -340,10 +354,12 @@ class Executor(QObject):
 
     @Slot()
     def pause(self) -> None:
+        assert self.timer is not None
         self.timer.stop()
 
     @Slot()
     def stop(self) -> None:
+        assert self.timer is not None
         self.timer.stop()
         if self.file is not None:
             self.file.close()
@@ -354,10 +370,12 @@ class Executor(QObject):
 
     @Slot()
     def restart(self) -> None:
+        assert self.timer is not None
         self.timer.start()
 
     @Slot()
     def exit(self):
+        assert self.timer is not None
         self.timer.stop()
         self.exited.emit()
 
@@ -365,7 +383,7 @@ class Executor(QObject):
     def sweepOneSet(
         self,
         enabled: bool,
-        param: str = None,
+        param: str | None = None,
         minimum: float = 0,
         maximum: float = 0,
         steps: int = 2,
@@ -382,7 +400,7 @@ class Executor(QObject):
     def sweepTwoSet(
         self,
         enabled: bool,
-        param: str = None,
+        param: str | None = None,
         minimum: float = 0,
         maximum: float = 0,
         steps: int = 2,
@@ -409,10 +427,9 @@ class Executor(QObject):
                 list_of_params = []
                 for name in header:
                     param = next((param for param in self.params.values() if param.name == name), None)
-                    if param is not None:
+                    if param is not None and param.name is not None:
                         list_of_params.append(param.name)
                     else:
-                        list_of_params.append(None)
                         logging.error(f'No param named "{name}" found')
 
                 # Create empty list for each parameter
@@ -439,7 +456,7 @@ class Executor(QObject):
             + "-"
             + str(count)
             + "-"
-            + self.title
+            + (self.title or "")
             + "-"
             + str(self.counter // self.sweepOneSteps)
             + "-"
@@ -454,7 +471,7 @@ class Executor(QObject):
                 + "-"
                 + str(count)
                 + "-"
-                + self.title
+                + (self.title or "")
                 + "-"
                 + str(self.counter // self.sweepOneSteps)
                 + "-"
@@ -464,11 +481,11 @@ class Executor(QObject):
 
         self.file = open(name, "w+")
 
-        self.file.write(f"# {self.comment}\n")
+        self.file.write(f"# {self.comment or ''}\n")
 
         header = ""
         for param in self.params.values():
-            header += param.name + "\t"
+            header += (param.name or "") + "\t"
 
         self.file.write(header)
         self.file.write("\n")

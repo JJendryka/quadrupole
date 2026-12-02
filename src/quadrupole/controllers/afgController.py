@@ -1,4 +1,5 @@
 import logging
+from typing import Any, cast
 
 import pyvisa
 
@@ -9,16 +10,16 @@ from quadrupole.controllers.controller import Controller
 class AFGController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
-        self.device = None
-        self.amplitudeParam: [str, str] = [None, None]
-        self.offsetParam: [str, str] = [None, None]
-        self.frequencyParam: [str, str] = [None, None]
+        self.device: Any = None
+        self.amplitudeParam: list[str | None] = [None, None]
+        self.offsetParam: list[str | None] = [None, None]
+        self.frequencyParam: list[str | None] = [None, None]
 
-        self.amplitude: [str, str] = [0, 0]
-        self.offset = [0, 0]
-        self.frequency = [0, 0]
+        self.amplitude: list[float] = [0, 0]
+        self.offset: list[float] = [0, 0]
+        self.frequency: list[float] = [0, 0]
 
-        self.waveform = [None, None]
+        self.waveform: list[str | None] = [None, None]
 
         self.parseConfig()
 
@@ -44,6 +45,7 @@ class AFGController(Controller):
 
     def parseConfig(self):
         for param in self.config.params:
+            assert param.json is not None
             if param.json.get("channel", 0) == 1 or param.json.get("channel", 0) == 2:
                 if param.type == "amplitude":
                     self.amplitudeParam[param.json["channel"] - 1] = param.name
@@ -65,7 +67,7 @@ class AFGController(Controller):
             for device in devices:
                 if "USB" in device:
                     logging.info(f"TEK: Connecting to: {device}")
-                    self.device = rm.open_resource(device)
+                    self.device = cast(Any, rm.open_resource(device))
                     resp = self.device.query("*IDN?")
                     if "AFG1062" in resp:
                         logging.info("TEK: Connected")
@@ -129,3 +131,4 @@ class AFGController(Controller):
             return self.frequency[1]
         else:
             logging.error(f"Invalid param name {param}")
+            return 0.0

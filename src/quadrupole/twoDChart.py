@@ -2,6 +2,7 @@ import logging
 
 from PySide6.QtCharts import QScatterSeries
 
+from quadrupole.config import ParamConfig
 from quadrupole.customChart import CustomChart
 from quadrupole.ui.two_d_chart import Ui_twoDChart
 from quadrupole.utils import DataPacket
@@ -10,7 +11,7 @@ from quadrupole.utils import DataPacket
 class TwoDChart(CustomChart):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.selected = None
+        self.selected: str | None = None
 
         self.points = 5000
 
@@ -20,11 +21,11 @@ class TwoDChart(CustomChart):
 
         self.ui.horizontalLayout.replaceWidget(self.ui.chart, self.chartView)
 
-    def setup(self, params: dict[str, str]):
+    def setup(self, params: dict[str, ParamConfig]):
         super().setup(params)
 
         for param in self.params.values():
-            self.ui.xAxisCombobox.addItem(param.name)
+            self.ui.xAxisCombobox.addItem(param.name or "")
         self.selected = self.ui.xAxisCombobox.currentText()
 
         self.ui.xAxisCombobox.currentTextChanged.connect(self.parameterChanged)
@@ -34,6 +35,7 @@ class TwoDChart(CustomChart):
 
     def parameterChanged(self, text):
         self.selected = text
+        assert self.selected is not None
 
         # Clear series but not the data
         for series in self.series.values():
@@ -51,7 +53,8 @@ class TwoDChart(CustomChart):
             while series.count() > self.points:
                 series.remove(0)
 
-    def updateSeries(self, packet: DataPacket()):
+    def updateSeries(self, packet: DataPacket):
+        assert self.selected is not None
         for identifier in packet.data.keys():
             self.series[identifier].append(self.data[self.selected][-1], self.data[identifier][-1])
             if self.series[identifier].count() > self.points:
@@ -63,6 +66,7 @@ class TwoDChart(CustomChart):
         return series
 
     def scale(self, force=False):
+        assert self.selected is not None
         # Autoscaling x if selected
         if self.ui.scaleXCheckbox.isChecked() or force:
             if len(self.data[self.selected]) > 0:

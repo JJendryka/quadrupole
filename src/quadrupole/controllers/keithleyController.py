@@ -1,4 +1,5 @@
 import logging
+from typing import Any, cast
 
 import pyvisa
 
@@ -10,14 +11,14 @@ class KeithleyController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
 
-        self.device = None
+        self.device: Any = None
         self.is_cc = False
 
         self.current = 0
         self.voltage = 0
 
-        self.currentParam = None
-        self.voltageParam = None
+        self.currentParam: str | None = None
+        self.voltageParam: str | None = None
 
         ret = self.parseConfig()
         if ret is None:
@@ -47,11 +48,11 @@ class KeithleyController(Controller):
         }
 
     @staticmethod
-    def getMinDict() -> dict[str, bool]:
+    def getMinDict() -> dict[str, float]:
         return {}
 
     @staticmethod
-    def getMaxDict() -> dict[str, bool]:
+    def getMaxDict() -> dict[str, float]:
         return {}
 
     def parseConfig(self):
@@ -87,7 +88,7 @@ class KeithleyController(Controller):
                 if "GPIB" in device:
                     logging.info(f"Connecting to {device}")
                     try:
-                        self.device = rm.open_resource(device)
+                        self.device = cast(Any, rm.open_resource(device))
 
                         self.device.write("J0X")  # Restore default settings
                         self.device.write("N0X")  # Standby mode
@@ -129,3 +130,4 @@ class KeithleyController(Controller):
         elif param == self.currentParam and not self.is_cc:
             val = float(self.device.read().strip())
             return val
+        return 0.0

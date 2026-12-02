@@ -1,6 +1,7 @@
 import logging
+from typing import Any
 
-from PySide6.QtCharts import QAbstractSeries, QChart, QChartView, QLineSeries, QLogValueAxis, QValueAxis
+from PySide6.QtCharts import QChart, QChartView, QLineSeries, QLogValueAxis, QValueAxis, QXYSeries
 from PySide6.QtCore import QMargins, Qt, Signal, Slot
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QWidget
@@ -14,13 +15,15 @@ class CustomChart(QWidget):
         super().__init__(parent)
         self.chart = QChart()
         self.chartView = ModifiedChartView(self.chart)
-        self.ui = None
+        # Subclasses assign their own Ui_* type in setupUi(); Any avoids
+        # a union of incompatible generated UI classes.
+        self.ui: Any = None
         self.setupUi()
 
-        self.series: dict[str, QLineSeries] = {}
+        self.series: dict[str, QXYSeries] = {}
 
-        self.xAxis: QValueAxis = QValueAxis()
-        self.yAxis: QValueAxis = QValueAxis()
+        self.xAxis: QValueAxis | QLogValueAxis = QValueAxis()
+        self.yAxis: QValueAxis | QLogValueAxis = QValueAxis()
 
         self.xMin: float = 0
         self.xMax: float = 1
@@ -34,28 +37,36 @@ class CustomChart(QWidget):
         self.checkboxes: dict[str, QCheckBox] = {}
 
         self.data: dict[str, list[float]] = {}
-        self.params: dict[str, ParamConfig] = None
+        self.params: dict[str, ParamConfig] = {}
 
         self.is_x_log = False
         self.is_y_log = False
 
-    def initialize(self):
+    def setupUi(self) -> None:
+        raise NotImplementedError
 
+    def updateSeries(self, packet: DataPacket) -> None:
+        raise NotImplementedError
+
+    def scale(self, force: bool = False) -> None:
+        raise NotImplementedError
+
+    def initialize(self):
         # Visual settings
         self.chart.setMargins(QMargins(0, 0, 0, 0))
         self.chart.layout().setContentsMargins(0, 0, 0, 0)
-        self.chartView.setRenderHint(QPainter.Antialiasing)
+        self.chartView.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.chart.legend().setVisible(False)
 
         # Axis settings
         self.xAxis.setLabelFormat("%.2e")
         self.yAxis.setLabelFormat("%.2e")
 
-        self.chart.addAxis(self.xAxis, Qt.AlignBottom)
-        self.chart.addAxis(self.yAxis, Qt.AlignLeft)
+        self.chart.addAxis(self.xAxis, Qt.AlignmentFlag.AlignBottom)
+        self.chart.addAxis(self.yAxis, Qt.AlignmentFlag.AlignLeft)
 
         # Setting zooming by rect
-        self.chartView.setRubberBand(QChartView.RectangleRubberBand)
+        self.chartView.setRubberBand(QChartView.RectangleRubberBand)  # ty: ignore[missing-attribute]
 
         # Connecting signals
         self.chartView.mouseMoved.connect(self.mouseMoved)
@@ -71,11 +82,11 @@ class CustomChart(QWidget):
             self.series[identifier].attachAxis(self.xAxis)
             self.series[identifier].setUseOpenGL(True)
             self.series[identifier].attachAxis(self.yAxis)
-            self.series[identifier].setName(param.name)
+            self.series[identifier].setName(param.name or "")
             self.series[identifier].setVisible(False)
 
             # Creating checkboxes for parameters
-            self.checkboxes[identifier] = QCheckBox(param.name)
+            self.checkboxes[identifier] = QCheckBox(param.name or "")
             self.ui.checkboxLayout.addWidget(self.checkboxes[identifier])
             self.checkboxes[identifier].setStyleSheet(
                 "QCheckBox {background-color:" + self.series[identifier].color().name() + "}"
@@ -101,11 +112,10 @@ class CustomChart(QWidget):
 
         logging.debug("Setup complete")
 
-    def createSeries(self) -> QAbstractSeries:
+    def createSeries(self) -> QXYSeries:
         return QLineSeries()
 
     def addData(self, packet: DataPacket):
-
         # Saving timestamps
         self.timestamps.append(packet.timestamp)
 
@@ -192,7 +202,7 @@ class CustomChart(QWidget):
             self.xAxis = QValueAxis()
         self.xAxis.setLabelFormat("%.2e")
 
-        self.chart.addAxis(self.xAxis, Qt.AlignBottom)
+        self.chart.addAxis(self.xAxis, Qt.AlignmentFlag.AlignBottom)
         for series in self.series.values():
             series.attachAxis(self.xAxis)
 
@@ -213,7 +223,7 @@ class CustomChart(QWidget):
             self.yAxis = QValueAxis()
         self.yAxis.setLabelFormat("%.2e")
 
-        self.chart.addAxis(self.yAxis, Qt.AlignLeft)
+        self.chart.addAxis(self.yAxis, Qt.AlignmentFlag.AlignLeft)
         for series in self.series.values():
             series.attachAxis(self.yAxis)
 

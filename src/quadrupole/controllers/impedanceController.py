@@ -39,16 +39,16 @@ class ImpedanceController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
 
-        self.device = None
-        self.ip = None
-        self.usb = None
-        self.param = None
+        self.device: Device | None = None
+        self.ip: str | None = None
+        self.usb: str | None = None
+        self.param: str | None = None
 
         self.frequency = 1
         self.reference_impedance = 50
-        self.phasor = [None, None]  # last measured phasor of channel a
-        self.harmonics = [[], []]
-        self.volt_div = [None, None]
+        self.phasor: list[complex | None] = [None, None]  # last measured phasor of channel a
+        self.harmonics: list[list[complex | None]] = [[], []]
+        self.volt_div: list[float | None] = [None, None]
 
         self.parseConfig()
 
@@ -92,10 +92,10 @@ class ImpedanceController(Controller):
             "frequency": "Hz",
         }
 
-    def getMinDict(self) -> dict[str, bool]:
+    def getMinDict(self) -> dict[str, float]:
         return {}
 
-    def getMaxDict(self) -> dict[str, bool]:
+    def getMaxDict(self) -> dict[str, float]:
         return {}
 
     def parseConfig(self):
@@ -135,6 +135,7 @@ class ImpedanceController(Controller):
         self.frequency = value
 
     def read(self, param: str) -> float:
+        assert self.phasor[0] is not None and self.phasor[1] is not None
         if param in [p.name for p in self.config.params]:
             logging.debug(f"Searching for param: {param}")
             t = next(p.type for p in self.config.params if p.name == param)
@@ -178,14 +179,18 @@ class ImpedanceController(Controller):
                 return self.calculate_THD(1)
             else:
                 logging.error(f"Unsupported type: {t}")
+                return 0.0
         else:
             logging.error(f"Invalid param name: {param}")
+            return 0.0
 
     def calculate_impedance(self):
+        assert self.phasor[0] is not None and self.phasor[1] is not None
         return (self.reference_impedance * self.phasor[1]) / (self.phasor[0] - self.phasor[1])
 
     def calculate_THD(self, channel):
-        sum_of_squares = sum(abs(x) ** 2 for x in self.harmonics[channel])
+        assert self.phasor[channel] is not None
+        sum_of_squares = sum(abs(x) ** 2 for x in self.harmonics[channel] if x is not None)
         return math.sqrt(sum_of_squares) / abs(self.phasor[channel])
 
     def measure(self):
@@ -198,6 +203,7 @@ class ImpedanceController(Controller):
 
         b = self.acquire(1)
         a = self.acquire(0)
+        assert self.device is not None
         self.device.write("TRMD AUTO")
         while (not self.scale(a, 0)) or (not self.scale(b, 1)):
             # self.trigger()
@@ -226,28 +232,35 @@ class ImpedanceController(Controller):
         return (np.real(value) / np.real(scale) + 1j * np.imag(value) / np.imag(scale)) / np.sqrt(2)
 
     def acquire(self, channel):
+        assert self.device is not None
         self.device.write(f"C{channel + 1}:WF? ALL")
         return self.parse(self.device.read_raw())
 
     def trigger(self):
+        assert self.device is not None
         self.device.write("TRMD SINGLE;ARM;FRTR")
 
     def set_vdiv(self, channel, value):
+        assert self.device is not None
         self.device.write(f"C{channel + 1}:VDIV {value}V")
 
     def get_vdiv(self, channel):
+        assert self.device is not None
         ret = self.device.ask(f"C{channel + 1}:VDIV?")
         return float(ret.split()[1][:-1])
 
     def set_timediv(self, value):
+        assert self.device is not None
         self.device.write(f"TDIV {value}s")
 
     def get_timediv(self):
+        assert self.device is not None
         ret = self.device.ask("TDIV?")
         print(ret)
         return float(ret.split()[1][:-1])
 
     def get_samplerate(self):
+        assert self.device is not None
         ret = self.device.ask("SARA?")
         num = float(ret.split()[1][:-4])
         return num

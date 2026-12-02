@@ -9,11 +9,11 @@ class SDMController(Controller):
     def __init__(self, config):
         self.config: ControllerConfig = config
 
-        self.device = None
-        self.ip = None
-        self.usb = None
-        self.param = None
-        self.type = None
+        self.device: Device | None = None
+        self.ip: str | None = None
+        self.usb: str | None = None
+        self.param: str | None = None
+        self.type: str | None = None
 
         self.parseConfig()
 
@@ -37,11 +37,11 @@ class SDMController(Controller):
         return {"VDC": "V", "VAC": "Vrms", "RES": "Ohm", "IDC": "A", "IAC": "Arms", "FREQ": "Hz"}
 
     @staticmethod
-    def getMinDict() -> dict[str, bool]:
+    def getMinDict() -> dict[str, float]:
         return {}
 
     @staticmethod
-    def getMaxDict() -> dict[str, bool]:
+    def getMaxDict() -> dict[str, float]:
         return {}
 
     def parseConfig(self):
@@ -87,7 +87,9 @@ class SDMController(Controller):
 
     def read(self, param: str) -> float:
         if param == self.param:
+            assert self.device is not None
             ret = self.device.ask("READ?")
             return float(ret)
         else:
             logging.error("Wrong param name")
+            return 0.0
