@@ -3,6 +3,12 @@
   "build": {
     "dockerfile": "Dockerfile"
   },
+  // Pin the in-container workspace path. The Dev Containers CLI does NOT
+  // substitute ${workspaceFolder} in "mounts" or "containerEnv" — it passes
+  // the literal string to `docker run`, and Docker rejects a non-absolute
+  // mount target ("invalid mount path: '${workspaceFolder}/.venv'").
+  // Using an absolute path here (and below) avoids that failure.
+  "workspaceFolder": "/workspaces/quadrupole",
   "remoteUser": "root",
   "customizations": {
     "vscode": {
@@ -31,7 +37,9 @@
     // Pin uv to the volume-backed venv so `uv sync` / `uv run` inside the
     // container never touch the host's .venv, even if the host shell
     // exports UV_PROJECT_ENVIRONMENT or VIRTUAL_ENV.
-    "UV_PROJECT_ENVIRONMENT": "${workspaceFolder}/.venv"
+    // NOTE: absolute path required — ${workspaceFolder} is not substituted
+    // in containerEnv by the Dev Containers CLI (see "workspaceFolder" above).
+    "UV_PROJECT_ENVIRONMENT": "/workspaces/quadrupole/.venv"
   },
   "mounts": [
     "source=vscode-server-extensions,target=/root/.vscode-server/extensions,type=volume",
@@ -44,7 +52,11 @@
     // the host Python. Mounting a named volume over .venv shadows the
     // host directory inside the container only — the host .venv stays
     // untouched on disk and keeps working outside the devcontainer.
-    "source=quadrupole-venv,target=${workspaceFolder}/.venv,type=volume"
+    // NOTE: absolute path required — ${workspaceFolder} is not substituted
+    // in mounts by the Dev Containers CLI, so Docker received the literal
+    // '${workspaceFolder}/.venv' and failed with:
+    //   invalid mount path: '${workspaceFolder}/.venv' mount path must be absolute
+    "source=quadrupole-venv,target=/workspaces/quadrupole/.venv,type=volume"
   ],
   "postCreateCommand": "uv sync --group dev"
 }
