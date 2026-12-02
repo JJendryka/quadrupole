@@ -444,6 +444,7 @@ class Executor(QObject):
                         self.fileSweepData[list_of_params[index]].append(float(value))
 
     def openFile(self):
+        os.makedirs("data", exist_ok=True)
         t = datetime.datetime.now().strftime("%m-%d")
         val = ""
         if self.sweepTwoEnabled:
