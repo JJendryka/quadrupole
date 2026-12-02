@@ -37,3 +37,14 @@ data/
 
 # Local env
 .env
+
+# Local instrument configs & sweep profiles — only examples are committed.
+# Copy an example to configs/<name>.json / profiles/<name>.csv to use it.
+configs/*
+!configs/examples/
+configs/examples/*
+!configs/examples/*.json
+profiles/*
+!profiles/examples/
+profiles/examples/*
+!profiles/examples/*.csv

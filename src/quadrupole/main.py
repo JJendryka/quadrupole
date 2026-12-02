@@ -57,7 +57,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         dest="config",
         metavar="PATH",
         type=pathlib.Path,
-        default=pathlib.Path("./configs/default.json"),
+        default=pathlib.Path("./configs/examples/default.json"),
         help="Path to config file",
     )
     parser.add_argument(

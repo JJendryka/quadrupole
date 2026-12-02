@@ -55,14 +55,15 @@ uv sync --group dev                # recreates the volume venv if needed
 ```sh
 # Clone, then from the repo root:
 uv sync            # creates .venv and installs all dependencies from uv.lock
-uv run quadrupole  # launch the app (uses configs/default.json)
+uv run quadrupole  # launch the app (uses configs/examples/default.json)
 ```
 
 Other ways to run:
 
 ```sh
-uv run python -m quadrupole -c configs/default.json --log DEBUG
-uv run quadrupole -c configs/quadrupole.json
+uv run python -m quadrupole -c configs/examples/default.json --log DEBUG
+cp configs/examples/default.json configs/my_config.json
+uv run quadrupole -c configs/my_config.json
 ```
 
 ## Development
@@ -86,8 +87,12 @@ uv run ty check src/
 
   Then fix the generated `from quadrupole.* import ...` lines if needed
   (the generator emits flat imports).
-- Configs: [`configs/`](configs/) — pick one with `-c/--config`.
-- Profiles (sweep files): [`profiles/`](profiles/)
+- Configs: [`configs/`](configs/) — local, git-ignored. Only
+  [`configs/examples/`](configs/examples/) is committed; copy an example to
+  `configs/<name>.json` and pick it with `-c/--config`.
+- Profiles (sweep files): [`profiles/`](profiles/) — local, git-ignored.
+  Only [`profiles/examples/`](profiles/examples/) is committed; copy an
+  example to `profiles/<name>.csv` to use it.
 
 ## Project layout
 
@@ -96,8 +101,10 @@ uv run ty check src/
 ├── pyproject.toml          # project metadata + dependencies (uv)
 ├── uv.lock                 # pinned dependency resolution (commit this)
 ├── .python-version         # Python version for uv
-├── configs/                # instrument configs (JSON)
-├── profiles/               # sweep profile CSVs
+├── configs/                # instrument configs (JSON, git-ignored)
+│   └── examples/           # committed example config(s)
+├── profiles/               # sweep profile CSVs (git-ignored)
+│   └── examples/           # committed example profile(s)
 └── src/quadrupole/         # application package
     ├── main.py             # entry point (quadrupole / python -m quadrupole)
     ├── gui.py, executor.py, config.py, ...

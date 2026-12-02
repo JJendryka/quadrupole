@@ -8,7 +8,7 @@
             "module": "quadrupole",
             "console": "integratedTerminal",
             "justMyCode": true,
-            "args": ["-c", "configs/default.json", "--log", "DEBUG"]
+            "args": ["-c", "configs/examples/default.json", "--log", "DEBUG"]
         }
     ]
 }
