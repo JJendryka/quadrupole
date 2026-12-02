@@ -12,6 +12,44 @@ Measurement automation software for miniature quadrupole mass spectrometers
 
 No manual `venv`/`pip` needed — uv creates and syncs `.venv` for you.
 
+### Devcontainer vs. host venv (isolation)
+
+The workspace folder is bind-mounted into the devcontainer, so a plain
+`.venv` inside the container would be the *same files* as the host's
+`.venv`. That corrupts both sides: the container venv's `pyvenv.cfg`
+points at the container-only `/opt/python/...` and its wheels are built
+for the container's glibc, while a host `uv sync` would overwrite it
+with the host Python.
+
+To prevent this, [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)
+mounts a named Docker volume over `.venv` and pins
+`UV_PROJECT_ENVIRONMENT` to it:
+
+| | Outside devcontainer (host) | Inside devcontainer |
+|---|---|---|
+| Interpreter | `${workspaceFolder}/.venv/bin/python` | `${workspaceFolder}/.venv/bin/python` (same string) |
+| Storage | `.venv/` directory on the host disk | Named volume `quadrupole-venv` (shadows the host dir) |
+| Created by | `uv sync` on the host | `postCreateCommand: uv sync --group dev` in the container |
+
+The same interpreter path therefore resolves to two completely separate
+venvs. Running `uv sync` on one side never touches the other side's venv.
+
+Resetting a venv:
+
+```sh
+# Host venv (run outside the devcontainer):
+rm -rf .venv && uv sync
+
+# Devcontainer venv (run inside the devcontainer, or from the host):
+docker volume rm quadrupole-venv   # then rebuild the devcontainer
+# or simply, inside the container:
+uv sync --group dev                # recreates the volume venv if needed
+```
+
+> If you created a `.venv` before this isolation was added, it is
+> polluted with container paths (`/opt/python/...`) and will not work
+> on the host. Delete it on the host and re-run `uv sync` there.
+
 ## Quick start
 
 ```sh

@@ -13,6 +13,10 @@
         "astral-sh.ty"
       ],
       "settings": {
+        // Inside the container this path resolves to the named-volume venv
+        // (see "mounts" below), NOT the host's .venv on disk. The same
+        // string in .vscode/settings.json resolves to the host venv when
+        // VS Code is used outside the devcontainer.
         "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"
       }
     }
@@ -23,10 +27,24 @@
     "-v", "/tmp/.X11-unix:/tmp/.X11-unix"
   ],
   "containerEnv": {
-    "QT_X11_NO_MITSHM": "1"
+    "QT_X11_NO_MITSHM": "1",
+    // Pin uv to the volume-backed venv so `uv sync` / `uv run` inside the
+    // container never touch the host's .venv, even if the host shell
+    // exports UV_PROJECT_ENVIRONMENT or VIRTUAL_ENV.
+    "UV_PROJECT_ENVIRONMENT": "${workspaceFolder}/.venv"
   },
   "mounts": [
-    "source=vscode-server-extensions,target=/root/.vscode-server/extensions,type=volume"
+    "source=vscode-server-extensions,target=/root/.vscode-server/extensions,type=volume",
+    // Isolate the devcontainer venv from the host venv:
+    // The workspace folder is bind-mounted from the host, so without this
+    // mount the container's `.venv` *is* the host's `.venv` (same files).
+    // That corrupts both sides: the container venv's pyvenv.cfg points at
+    // /opt/python/... (container-only) and its wheels are built for the
+    // container's glibc, while a host `uv sync` would overwrite it with
+    // the host Python. Mounting a named volume over .venv shadows the
+    // host directory inside the container only — the host .venv stays
+    // untouched on disk and keeps working outside the devcontainer.
+    "source=quadrupole-venv,target=${workspaceFolder}/.venv,type=volume"
   ],
   "postCreateCommand": "uv sync --group dev"
 }
