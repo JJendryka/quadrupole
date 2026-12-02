@@ -1,26 +1,26 @@
 import logging
 
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget,
     QGridLayout,
-    QVBoxLayout,
-    QSpacerItem,
-    QSizePolicy,
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
+    QSpacerItem,
+    QVBoxLayout,
+    QWidget,
 )
-from PySide6.QtCore import Qt, Signal
 
-from config import ParamConfig
-from utils import FLOAT_VALIDATOR
+from quadrupole.config import ParamConfig
+from quadrupole.utils import FLOAT_VALIDATOR
 
 
 class ParamDock(QWidget):
     valueSet = Signal(str, float)
 
     def __init__(self, *args, **kwargs):
-        super(ParamDock, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
         self.verticalLayout = QVBoxLayout()
         self.layoutEditable = QGridLayout()
         self.layoutNotEditable = QGridLayout()
@@ -36,7 +36,6 @@ class ParamDock(QWidget):
     def fill(self, params: dict[str, ParamConfig]):
         self.params = params
         for i, param in enumerate(params.values()):
-
             self.nameLabels[param.name] = QLabel(f"{param.name}:")
             self.nameLabels[param.name].setAlignment(Qt.AlignRight)
 
@@ -78,25 +77,19 @@ class ParamDock(QWidget):
         # Add editable table
         self.verticalLayout.addLayout(self.layoutEditable)
         # Add spacer
-        self.verticalSpacer = QSpacerItem(
-            20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding
-        )
+        self.verticalSpacer = QSpacerItem(20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding)
         self.verticalLayout.addItem(self.verticalSpacer)
         # Add not editable table
         self.verticalLayout.addLayout(self.layoutNotEditable)
 
     # Callback for set buttons
     def setValue(self, identifier: str):
-        val = (
-            float(self.lineEdits[identifier].text())
-            if self.lineEdits[identifier].text() != ""
-            else 0.0
-        )
+        val = float(self.lineEdits[identifier].text()) if self.lineEdits[identifier].text() != "" else 0.0
         self.valueSet.emit(identifier, val)
 
     def setData(self, identifier, value):
         try:
-            self.valueLabels[identifier].setText("{:.2E}".format(value))
+            self.valueLabels[identifier].setText(f"{value:.2E}")
         except TypeError:
             logging.error(f"Parameter with name: {identifier} has invalid value: {value}")
 

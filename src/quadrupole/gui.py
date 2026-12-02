@@ -1,15 +1,14 @@
-from PySide6.QtWidgets import QMainWindow, QComboBox
-from PySide6.QtCore import Slot, Signal, QThread
-from PySide6.QtTest import QSignalSpy
-from ui.main_window import Ui_MainWindow
-
-import os
 import csv
 import logging
+import os
 
-from config import ParamConfig
-from utils import FLOAT_VALIDATOR, State, DataPacket
-from executor import Executor
+from PySide6.QtCore import QThread, Signal, Slot
+from PySide6.QtWidgets import QMainWindow
+
+from quadrupole.config import ParamConfig
+from quadrupole.executor import Executor
+from quadrupole.ui.main_window import Ui_MainWindow
+from quadrupole.utils import DataPacket, State
 
 
 class Main(QMainWindow):
@@ -26,14 +25,14 @@ class Main(QMainWindow):
     exited = Signal()
 
     def __init__(self, config):
-        super(Main, self).__init__()
+        super().__init__()
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
 
         self.config = config
 
         self.params: dict[str, ParamConfig] = {}
-        
+
         self.state = State.STOPPED
 
         self.showMaximized()
@@ -124,7 +123,6 @@ class Main(QMainWindow):
         for param in new_list:
             self.ui.paramDock.setEnabledParam(param, False)
 
-
     def startClicked(self):
         if self.state == State.STOPPED:
             self.state = State.RUNNING
@@ -146,7 +144,7 @@ class Main(QMainWindow):
                     float(self.ui.sweepWidget.ui.sweepOneMinEdit.text()),
                     float(self.ui.sweepWidget.ui.sweepOneMaxEdit.text()),
                     self.ui.sweepWidget.ui.sweepOneStepsSpinbox.value(),
-                    self.ui.sweepWidget.ui.sweepOneLogCheckbox.isChecked()
+                    self.ui.sweepWidget.ui.sweepOneLogCheckbox.isChecked(),
                 )
             else:
                 self.sweepOneSetup.emit(False, None, 0, 0, 2, False)
@@ -158,7 +156,7 @@ class Main(QMainWindow):
                     float(self.ui.sweepWidget.ui.sweepTwoMinEdit.text()),
                     float(self.ui.sweepWidget.ui.sweepTwoMaxEdit.text()),
                     self.ui.sweepWidget.ui.sweepTwoStepsSpinbox.value(),
-                    self.ui.sweepWidget.ui.sweepTwoLogCheckbox.isChecked()
+                    self.ui.sweepWidget.ui.sweepTwoLogCheckbox.isChecked(),
                 )
             else:
                 self.sweepTwoSetup.emit(False, None, 0, 0, 2, False)
@@ -168,7 +166,10 @@ class Main(QMainWindow):
             else:
                 self.fileSweepSetup.emit(False, "")
 
-            if self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked() and self.ui.sweepWidget.ui.sweepTwoCheckbox.isChecked():
+            if (
+                self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked()
+                and self.ui.sweepWidget.ui.sweepTwoCheckbox.isChecked()
+            ):
                 self.ui.threeDChart.setRanges(
                     self.ui.sweepWidget.selectedOne,
                     self.ui.sweepWidget.selectedTwo,
@@ -177,12 +178,10 @@ class Main(QMainWindow):
                     self.ui.sweepWidget.ui.sweepOneStepsSpinbox.value(),
                     float(self.ui.sweepWidget.ui.sweepTwoMinEdit.text()),
                     float(self.ui.sweepWidget.ui.sweepTwoMaxEdit.text()),
-                    self.ui.sweepWidget.ui.sweepTwoStepsSpinbox.value()
+                    self.ui.sweepWidget.ui.sweepTwoStepsSpinbox.value(),
                 )
 
-            self.started.emit(
-                self.ui.titleEdit.text(), self.ui.commentEdit.toPlainText()
-            )
+            self.started.emit(self.ui.titleEdit.text(), self.ui.commentEdit.toPlainText())
 
         elif self.state == State.RUNNING:
             self.state = State.PAUSED
@@ -201,7 +200,7 @@ class Main(QMainWindow):
             self.restarted.emit()
 
     def stopClicked(self):
-        self.stopMeasurement()     
+        self.stopMeasurement()
 
         self.stoped.emit()
 
@@ -219,7 +218,6 @@ class Main(QMainWindow):
             self.ui.enableButton.setText("Enable")
             self.enableDevicesChanged.emit(False)
 
-
     @Slot()
     def stopMeasurement(self):
         self.state = State.STOPPED
@@ -231,7 +229,6 @@ class Main(QMainWindow):
         self.ui.sweepWidget.setEnabledEverything(True)
 
         self.ui.progressBar.setEnabled(False)
-
 
     def closeEvent(self, event):
         self.enableDevices(False)
@@ -251,12 +248,20 @@ class Main(QMainWindow):
     def setProgress(self, steps, timestamp):
         steps += 1
         stepsMax = 1
-        stepsMax *= self.ui.sweepWidget.ui.sweepOneStepsSpinbox.value() if self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked() else 1
-        stepsMax *= self.ui.sweepWidget.ui.sweepTwoStepsSpinbox.value() if self.ui.sweepWidget.ui.sweepTwoCheckbox.isChecked() else 1
+        stepsMax *= (
+            self.ui.sweepWidget.ui.sweepOneStepsSpinbox.value()
+            if self.ui.sweepWidget.ui.sweepOneCheckbox.isChecked()
+            else 1
+        )
+        stepsMax *= (
+            self.ui.sweepWidget.ui.sweepTwoStepsSpinbox.value()
+            if self.ui.sweepWidget.ui.sweepTwoCheckbox.isChecked()
+            else 1
+        )
         stepsMax *= self.fileSweepSteps if self.ui.sweepWidget.ui.fileSweepCheckbox.isChecked() else 1
 
         self.ui.stepCountLabel.setText(f"{steps}/{stepsMax}")
-        seconds = int(timestamp/steps * (stepsMax-steps))
+        seconds = int(timestamp / steps * (stepsMax - steps))
         seconds_left = seconds % 60
         minutes = seconds // 60
         minutes_left = minutes % 60
@@ -264,12 +269,12 @@ class Main(QMainWindow):
 
         self.ui.timeLeftLabel.setText(f"{hours}:{minutes_left}:{seconds_left}")
 
-        self.ui.progressBar.setValue(steps/stepsMax * 100)
+        self.ui.progressBar.setValue(steps / stepsMax * 100)
 
     def sweepFileSelected(self, filename):
         old = self.fileSweepParams
         if os.path.exists(filename):
-            with open(filename, encoding='utf-8-sig') as f:
+            with open(filename, encoding="utf-8-sig") as f:
                 reader = csv.reader(f, skipinitialspace=True, dialect="excel")
                 header = next(reader)
 
@@ -281,9 +286,9 @@ class Main(QMainWindow):
                         self.fileSweepParams.append(param.name)
                     else:
                         logging.error(f'No param named "{name}" found')
-                
+
                 self.fileSweepSteps = 0
-                for row in reader:
+                for _row in reader:
                     self.fileSweepSteps += 1
 
         else:

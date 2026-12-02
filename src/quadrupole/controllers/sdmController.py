@@ -1,13 +1,9 @@
-import vxi11
-import time
 import logging
-import pyvisa
 
-from controllers.controller import Controller
-from config import ParamConfig
-from config import ControllerConfig
+from quadrupole.config import ControllerConfig
+from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device
 
-from device import Device
 
 class SDMController(Controller):
     def __init__(self, config):
@@ -35,17 +31,10 @@ class SDMController(Controller):
             "IAC": False,
             "FREQ": False,
         }
-    
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
-        return {
-            "VDC": "V",
-            "VAC": "Vrms",
-            "RES": "Ohm",
-            "IDC": "A",
-            "IAC": "Arms",
-            "FREQ": "Hz"
-        }
+        return {"VDC": "V", "VAC": "Vrms", "RES": "Ohm", "IDC": "A", "IAC": "Arms", "FREQ": "Hz"}
 
     @staticmethod
     def getMinDict() -> dict[str, bool]:
@@ -64,7 +53,7 @@ class SDMController(Controller):
             logging.error("No ip address or usb specified")
             return False
 
-        for param in self.config.params: 
+        for param in self.config.params:
             if param.type == "VDC":
                 self.type = "VOLT:DC"
             elif param.type == "VAC":
@@ -93,14 +82,12 @@ class SDMController(Controller):
         self.device.write(f"CONF:{self.type}")
         return ret
 
-
     def enable(self, state: bool):
         pass
 
-
     def read(self, param: str) -> float:
         if param == self.param:
-            ret = self.device.ask(f"READ?")
+            ret = self.device.ask("READ?")
             return float(ret)
         else:
             logging.error("Wrong param name")

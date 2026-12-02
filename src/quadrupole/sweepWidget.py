@@ -1,17 +1,17 @@
-from PySide6.QtWidgets import QWidget, QFileDialog
 from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QFileDialog, QWidget
 
-from ui.sweep_widget import Ui_sweepWidget
-from utils import FLOAT_VALIDATOR
+from quadrupole.config import ParamConfig
+from quadrupole.ui.sweep_widget import Ui_sweepWidget
+from quadrupole.utils import FLOAT_VALIDATOR
 
-from config import ParamConfig
 
 class SweepWidget(QWidget):
     selectedOneChanged = Signal(object, object)
     selectedTwoChanged = Signal(object, object)
 
     def __init__(self, parent=None):
-        super(SweepWidget, self).__init__(parent)
+        super().__init__(parent)
         self.ui = Ui_sweepWidget()
         self.ui.setupUi(self)
 
@@ -77,8 +77,6 @@ class SweepWidget(QWidget):
                 self.ui.fileSweepCheckbox.setChecked(True)
             if "file" in defaults["fileSweep"]:
                 self.ui.fileSweepLineEdit.setText(defaults["fileSweep"]["file"])
-
-
 
     def fillComboboxes(self):
         # Disable callback on change
@@ -244,5 +242,7 @@ class SweepWidget(QWidget):
         self.selectedTwo = identifier
 
     def openFileClicked(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, "Open profile file", "./profiles/", "CSV UTF-8 (comma delimited)(*.csv)")
+        file_name, _ = QFileDialog.getOpenFileName(
+            self, "Open profile file", "./profiles/", "CSV UTF-8 (comma delimited)(*.csv)"
+        )
         self.ui.fileSweepLineEdit.setText(file_name)

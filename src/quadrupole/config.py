@@ -1,6 +1,6 @@
 import json
 import logging
-import math
+
 
 class Config:
     def __init__(self, filename):
@@ -16,7 +16,7 @@ class Config:
         if "defaults" in self.json:
             self.defaults = self.json["defaults"]
 
-        logging.info(f"Parsed config")
+        logging.info("Parsed config")
 
     @staticmethod
     def load_config(filename):
@@ -38,6 +38,7 @@ class Config:
         elif not isinstance(self.json["controllers"], list):
             logging.error('"controllers" object in config file is not a list')
 
+
 class ControllerConfig:
     def __init__(self, json, parent):
         self.type: str = None
@@ -49,7 +50,7 @@ class ControllerConfig:
         self.parse()
 
         logging.info(f"Parsed config for {self.type} controller")
-    
+
     def parse(self):
         if "type" in self.json:
             self.type = self.json["type"]
@@ -63,6 +64,7 @@ class ControllerConfig:
             logging.error(f'No "params" list in config for {self.type} controller')
         elif not isinstance(self.json["params"], list):
             logging.error(f'"params" object in config for {self.type} controller is not a list')
+
 
 class ParamConfig:
     def __init__(self, json=None, parent=None):
@@ -81,10 +83,10 @@ class ParamConfig:
         self.eval_get: str = None
 
         self.depending: bool = False
-        
+
         if self.json is not None:
             self.parse()
-            logging.info(f"Parsed config for {self.name} parameter")      
+            logging.info(f"Parsed config for {self.name} parameter")
 
     def parse(self):
         if "type" in self.json:
@@ -97,11 +99,11 @@ class ParamConfig:
         else:
             logging.error(f"No name specified for one of the params in {self.parent.type} controller")
 
-        self.default =  self.json.get("default", 0)
-        self.min =  self.json.get("min", None)
-        self.max =  self.json.get("max", None)
-        self.eval_set =  self.json.get("eval_set", None)
-        self.eval_get =  self.json.get("eval_get", None)
+        self.default = self.json.get("default", 0)
+        self.min = self.json.get("min", None)
+        self.max = self.json.get("max", None)
+        self.eval_set = self.json.get("eval_set", None)
+        self.eval_get = self.json.get("eval_get", None)
         self.unit = self.json.get("unit", None)
 
         if self.eval_set is not None:

@@ -1,7 +1,7 @@
 import serial
-from serial.tools import list_ports
 
-from controllers.controller import Controller
+from quadrupole.controllers.controller import Controller
+
 
 class PressureController(Controller):
     def __init__(self, config):
@@ -26,7 +26,7 @@ class PressureController(Controller):
         return {
             "pressure": False,
         }
-    
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
         return {
@@ -57,8 +57,7 @@ class PressureController(Controller):
         if param == self.name:
             if value > 2e-2:
                 value = 2e-2
-            self.serial.write("PRS={:.2E}\r\n".format(value).encode("ASCII"))
-            
+            self.serial.write(f"PRS={value:.2E}\r\n".encode("ASCII"))
 
     def connect(self) -> bool:
         self.serial = serial.Serial()

@@ -5,11 +5,11 @@ class Controller:
     @staticmethod
     def getName() -> str:
         pass
-    
+
     @staticmethod
     def getIsEditableDict() -> dict[str, bool]:
         pass
-    
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
         pass
@@ -33,5 +33,3 @@ class Controller:
 
     def enable(self, state: bool) -> None:
         pass
-
-

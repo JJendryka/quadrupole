@@ -1,12 +1,13 @@
-from customChart import CustomChart
-from ui.time_chart import Ui_timeChart
-from utils import DataPacket
+from quadrupole.customChart import CustomChart
+from quadrupole.ui.time_chart import Ui_timeChart
+from quadrupole.utils import DataPacket
+
 
 class TimeChart(CustomChart):
     def setupUi(self):
         self.ui = Ui_timeChart()
         self.ui.setupUi(self)
-        
+
         self.ui.horizontalLayout.replaceWidget(self.ui.chart, self.chartView)
 
     def updateSeries(self, packet: DataPacket()):
@@ -38,9 +39,9 @@ class TimeChart(CustomChart):
 
             y = self.yMax - self.yMin
             # Fix for bug when setting scale with the same or reversed numbers
-            if y<=0: y=1
+            if y <= 0:
+                y = 1
             self.yMax += 0.1 * y
             self.yMin -= 0.1 * y
 
             self.updateYRange()
-

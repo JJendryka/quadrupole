@@ -1,6 +1,5 @@
-from controllers.controller import Controller
-from config import ParamConfig
-import logging
+from quadrupole.controllers.controller import Controller
+
 
 class DummyController(Controller):
     def __init__(self, config):
@@ -25,17 +24,11 @@ class DummyController(Controller):
 
     @staticmethod
     def getIsEditableDict() -> dict[str, bool]:
-        return {
-            "dummy": True,
-            "dummy_out": False
-        }
-    
+        return {"dummy": True, "dummy_out": False}
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
-        return {
-            "dummy": "-",
-            "dummy_out": "-"
-        }
+        return {"dummy": "-", "dummy_out": "-"}
 
     @staticmethod
     def getMinDict() -> dict[str, bool]:
@@ -44,7 +37,6 @@ class DummyController(Controller):
     @staticmethod
     def getMaxDict() -> dict[str, bool]:
         return {}
-
 
     def adjust(self, param: str, value: float) -> None:
         self.value = value

@@ -1,9 +1,11 @@
-import serial
-import time
 import logging
+import time
 
-from config import ControllerConfig, ParamConfig
-from controllers.controller import Controller
+import serial
+
+from quadrupole.config import ControllerConfig
+from quadrupole.controllers.controller import Controller
+
 
 class EuroController(Controller):
     def __init__(self, config):
@@ -24,7 +26,6 @@ class EuroController(Controller):
         self.SourcePSUSetCurrParam = None
         self.SourcePSUMeasVoltParam = None
         self.SourcePSUMeasCurrParam = None
-
 
         self.pidSetpoint = 0
         self.pidEnabled = False
@@ -53,9 +54,8 @@ class EuroController(Controller):
             "source_PSU_set_voltage": 1,
             "source_PSU_set_current": 1,
             "source_PSU_measured_voltage": 1,
-            "source_PSU_measured_current": 1
+            "source_PSU_measured_current": 1,
         }
-
 
         self.parseConfig()
 
@@ -78,9 +78,9 @@ class EuroController(Controller):
             "source_PSU_set_voltage": True,
             "source_PSU_set_current": True,
             "source_PSU_measured_voltage": False,
-            "source_PSU_measured_current": False
+            "source_PSU_measured_current": False,
         }
-    
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
         return {
@@ -96,7 +96,7 @@ class EuroController(Controller):
             "source_PSU_set_voltage": "V",
             "source_PSU_set_current": "I",
             "source_PSU_measured_voltage": "V",
-            "source_PSU_measured_current": "I"
+            "source_PSU_measured_current": "I",
         }
 
     @staticmethod
@@ -114,7 +114,7 @@ class EuroController(Controller):
             "source_PSU_set_voltage": 0,
             "source_PSU_set_current": 0,
             "source_PSU_measured_voltage": 0,
-            "source_PSU_measured_current": 0
+            "source_PSU_measured_current": 0,
         }
 
     @staticmethod
@@ -129,10 +129,10 @@ class EuroController(Controller):
             "generator_frequency": 75e6,
             "voltmeter_voltage": 12,
             "HVPSU_voltage": 65535,
-            "source_PSU_set_voltage": 3000, #to be checked
-            "source_PSU_set_current": 2e-3, #to be checked
+            "source_PSU_set_voltage": 3000,  # to be checked
+            "source_PSU_set_current": 2e-3,  # to be checked
             "source_PSU_measured_voltage": 2000,
-            "source_PSU_measured_current": 2e-3
+            "source_PSU_measured_current": 2e-3,
         }
 
     def parseConfig(self):
@@ -165,25 +165,26 @@ class EuroController(Controller):
                     else:
                         logging.error(f"Invalid number of channels for {param}")
                 else:
-                    if param.json.get("channel", 0) in range(1, self.nChannelsDict[param.type]+1):
+                    if param.json.get("channel", 0) in range(1, self.nChannelsDict[param.type] + 1):
                         if param.type == "generator_amplitude":
-                            self.genAmplitudeParam[param.json["channel"]-1] = param.name
+                            self.genAmplitudeParam[param.json["channel"] - 1] = param.name
                         elif param.type == "generator_frequency":
-                            self.genFreqParam[param.json["channel"]-1] = param.name
+                            self.genFreqParam[param.json["channel"] - 1] = param.name
                         elif param.type == "voltmeter_voltage":
-                            self.voltmeterVoltageParam[param.json["channel"]-1] = param.name
+                            self.voltmeterVoltageParam[param.json["channel"] - 1] = param.name
                         elif param.type == "HVPSU_voltage":
-                            self.HVPSUVoltageParam[param.json["channel"]-1] = param.name
+                            self.HVPSUVoltageParam[param.json["channel"] - 1] = param.name
                     else:
                         logging.error(f"Invalid number of channels for {param}")
             else:
                 logging.error(f"Invalid parameter {param}")
         return True
 
-
     def connect(self) -> bool:
         if self.device is None:
-            self.device = serial.Serial(self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=1, writeTimeout=1)
+            self.device = serial.Serial(
+                self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=1, writeTimeout=1
+            )
             return True
         else:
             return True
@@ -193,7 +194,7 @@ class EuroController(Controller):
         multichannelParameters = [
             (self.genAmplitudeParam, self.set_genAmplitude),
             (self.genFreqParam, self.set_genFreq),
-            (self.HVPSUVoltageParam, self.set_HVPSUVoltage)
+            (self.HVPSUVoltageParam, self.set_HVPSUVoltage),
         ]
 
         monochannelParameters = [
@@ -203,19 +204,19 @@ class EuroController(Controller):
             (self.pidIParam, self.setPidI),
             (self.pidDParam, self.setPidD),
             (self.SourcePSUSetVoltParam, self.set_SourcePSUSetVolt),
-            (self.SourcePSUSetCurrParam, self.set_SourcePSUSetCurr)
+            (self.SourcePSUSetCurrParam, self.set_SourcePSUSetCurr),
         ]
 
         for multichannelParam in multichannelParameters:
             if param in multichannelParam[0]:
                 multichannelParam[1](value, multichannelParam[0].index(param))
-        
+
         for monochannelParam in monochannelParameters:
             if monochannelParam[0] == param:
                 monochannelParam[1](value)
 
     def send_command(self, command):
-        cmd = command + '\n'
+        cmd = command + "\n"
         logging.debug(f"Command sent: {cmd}")
         self.device.flushInput()
         self.device.write(cmd.encode())
@@ -226,7 +227,7 @@ class EuroController(Controller):
     def send_querry(self, querry):
         value = None
         while value is None:
-            cmd = querry + '\n'
+            cmd = querry + "\n"
             ret = None
             try:
                 self.device.flushInput()
@@ -237,81 +238,89 @@ class EuroController(Controller):
                 ret = self.device.readline().decode()
                 self.device.readline().decode()
                 logging.debug(f"Received: {ret}")
-            except:
+            except Exception:
                 self.device.close()
                 time.sleep(2)
-                self.device = serial.Serial(self.port, 115200, serial.EIGHTBITS, serial.PARITY_NONE, serial.STOPBITS_ONE, timeout=1, writeTimeout=1)
+                self.device = serial.Serial(
+                    self.port,
+                    115200,
+                    serial.EIGHTBITS,
+                    serial.PARITY_NONE,
+                    serial.STOPBITS_ONE,
+                    timeout=1,
+                    writeTimeout=1,
+                )
             try:
                 value = float(ret)
-            except:
+            except Exception:
                 time.sleep(1)
                 try:
                     if "ERROR" in ret:
                         logging.info("Error received: %s", self.device.readline().decode())
-                except:
+                except Exception:
                     logging.error("Failed to read error")
         return value
 
     def set_genAmplitude(self, amplitude, channel):
         self.genAmplitude[channel] = amplitude
-        self.send_command(f'GEN:VOLTAGE {channel+1} {amplitude:.4e}')
+        self.send_command(f"GEN:VOLTAGE {channel + 1} {amplitude:.4e}")
 
     def set_genFreq(self, frequency, channel):
         self.genFreq[channel] = frequency
-        self.send_command(f'GEN:FREQUENCY {channel+1} {frequency:.4e}')
+        self.send_command(f"GEN:FREQUENCY {channel + 1} {frequency:.4e}")
 
     def set_HVPSUVoltage(self, voltage, channel):
-        print( voltage )
+        print(voltage)
         self.HVPSUVoltage[channel] = voltage
-        self.send_command(f'HVPSU:SET {channel+1} {voltage:.4e}')
+        self.send_command(f"HVPSU:SET {channel + 1} {voltage:.4e}")
 
     def setPidSetpoint(self, value):
         self.pidSetpoint = value
-        self.send_command(f'PID:SETPOINT {value:.4e}')
+        self.send_command(f"PID:SETPOINT {value:.4e}")
         time.sleep(0.05)
 
     def setPidEnable(self, value):
         if value <= 0.5:
             self.pidEnabled = False
-            self.send_command(f'PID:DISABLE')
+            self.send_command("PID:DISABLE")
         else:
             self.pidEnabled = True
-            self.send_command(f'PID:ENABLE')
+            self.send_command("PID:ENABLE")
 
     def setPidP(self, value):
         self.pidP = value
-        self.send_command(f'PID:SET P {value:.4e}')
+        self.send_command(f"PID:SET P {value:.4e}")
 
     def setPidI(self, value):
         self.pidI = value
-        self.send_command(f'PID:SET I {value:.4e}')
+        self.send_command(f"PID:SET I {value:.4e}")
 
     def setPidD(self, value):
         self.pidD = value
-        self.send_command(f'PID:SET D {value:.4e}')
+        self.send_command(f"PID:SET D {value:.4e}")
 
     def set_SourcePSUSetVolt(self, voltage):
         self.SourcePSUSetVolt = voltage
-        self.send_command(f'SOURCE:SET {voltage:.4e}')
+        self.send_command(f"SOURCE:SET {voltage:.4e}")
 
     def set_SourcePSUSetCurr(self, current):
         self.SourcePSUSetCurr = current
-        self.send_command(f'SOURCE:SET:CURRENT {current:.4e}')
-    
+        self.send_command(f"SOURCE:SET:CURRENT {current:.4e}")
+
     def measure_voltmeterVoltage(self, channel):
-        ret = self.send_querry(f'VOLT:MEASURE {channel-1}')
+        ret = self.send_querry(f"VOLT:MEASURE {channel - 1}")
         ret = float(ret)
         print(ret)
         return ret
-    
+
     def measure_SourcePSUMeasVolt(self):
-        ret = self.send_querry(f'SOURCE:READ:VOLTAGE')
+        ret = self.send_querry("SOURCE:READ:VOLTAGE")
         print(ret)
         ret = float(ret)
         return ret
 
     def measure_SourcePSUMeasCurr(self):
-        ret = self.send_querry(f'SOURCE:READ:CURRENT')
+        ret = self.send_querry("SOURCE:READ:CURRENT")
         ret = float(ret)
         return ret
 
@@ -320,7 +329,7 @@ class EuroController(Controller):
 
     def read(self, param: str) -> float:
         if param in self.voltmeterVoltageParam:
-            return self.measure_voltmeterVoltage(self.voltmeterVoltageParam.index(param)+1)
+            return self.measure_voltmeterVoltage(self.voltmeterVoltageParam.index(param) + 1)
         if param == self.SourcePSUMeasVoltParam:
             return self.measure_SourcePSUMeasVolt()
         if param == self.SourcePSUMeasCurrParam:
@@ -329,7 +338,7 @@ class EuroController(Controller):
         multichannelParameters = [
             (self.genAmplitudeParam, self.genAmplitude),
             (self.genFreqParam, self.genFreq),
-            (self.HVPSUVoltageParam, self.HVPSUVoltage)
+            (self.HVPSUVoltageParam, self.HVPSUVoltage),
         ]
 
         monochannelParameters = [
@@ -339,13 +348,13 @@ class EuroController(Controller):
             (self.pidIParam, self.pidI),
             (self.pidDParam, self.pidD),
             (self.SourcePSUSetVoltParam, self.SourcePSUSetVolt),
-            (self.SourcePSUSetCurrParam, self.SourcePSUSetCurr)
+            (self.SourcePSUSetCurrParam, self.SourcePSUSetCurr),
         ]
 
         for multichannelParam in multichannelParameters:
             if param in multichannelParam[0]:
                 return multichannelParam[1][multichannelParam[0].index(param)]
-        
+
         for monochannelParam in monochannelParameters:
             if monochannelParam[0] == param:
                 return monochannelParam[1]

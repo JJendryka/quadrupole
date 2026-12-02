@@ -1,12 +1,9 @@
-import vxi11
-import time
 import logging
 
-from controllers.controller import Controller
-from config import ParamConfig
-from config import ControllerConfig
+from quadrupole.config import ControllerConfig
+from quadrupole.controllers.controller import Controller
+from quadrupole.device import Device
 
-from device import Device
 
 class SPDController(Controller):
     def __init__(self, config):
@@ -23,39 +20,26 @@ class SPDController(Controller):
         ret = self.parseConfig()
         if ret is None:
             return None
-    
+
     @staticmethod
     def getName():
         return "spd"
 
     @staticmethod
     def getIsEditableDict() -> dict[str, bool]:
-        return {
-            "current": True,
-            "voltage": True
-        }
-    
+        return {"current": True, "voltage": True}
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
-        return {
-            "current": "A",
-            "voltage": "V"
-        }
+        return {"current": "A", "voltage": "V"}
 
     @staticmethod
     def getMinDict() -> dict[str, float]:
-        return {
-            "current": 0,
-            "voltage": 0
-        }
+        return {"current": 0, "voltage": 0}
 
     @staticmethod
     def getMaxDict() -> dict[str, float]:
-        return {
-            "current": 3.2,
-            "voltage": 32
-        }
-
+        return {"current": 3.2, "voltage": 32}
 
     def parseConfig(self):
         if "ip" in self.config.json:
@@ -69,9 +53,9 @@ class SPDController(Controller):
         for param in self.config.params:
             if param.json.get("channel", 0) == 1 or param.json.get("channel", 0) == 2:
                 if param.type == "current":
-                    self.currentParam[param.json["channel"]-1] = param.name
+                    self.currentParam[param.json["channel"] - 1] = param.name
                 elif param.type == "voltage":
-                    self.voltageParam[param.json["channel"]-1] = param.name
+                    self.voltageParam[param.json["channel"] - 1] = param.name
                 else:
                     logging.error(f"Invalid parameter type {param.type}")
             else:
@@ -91,27 +75,23 @@ class SPDController(Controller):
         else:
             logging.error("Wrong param name")
 
-
     def connect(self) -> bool:
         self.device = Device(usb=self.usb, ip=self.ip)
         ret = self.device.connect()
         return ret
 
-
-
     def enable(self, state: bool):
         self.device.write(f"OUTP CH1,{'ON' if state else 'OFF'}")
         self.device.write(f"OUTP CH2,{'ON' if state else 'OFF'}")
 
-
     def read(self, param: str) -> float:
         if param == self.currentParam[0]:
-            return float(self.device.ask(f"MEAS:CURR? CH1"))
+            return float(self.device.ask("MEAS:CURR? CH1"))
         elif param == self.voltageParam[0]:
-            return float(self.device.ask(f"MEAS:VOLT? CH1"))
+            return float(self.device.ask("MEAS:VOLT? CH1"))
         elif param == self.currentParam[1]:
-            return float(self.device.ask(f"MEAS:CURR? CH2"))
+            return float(self.device.ask("MEAS:CURR? CH2"))
         elif param == self.voltageParam[1]:
-            return float(self.device.ask(f"MEAS:VOLT? CH2"))
+            return float(self.device.ask("MEAS:VOLT? CH2"))
         else:
             logging.error("Wrong param name")

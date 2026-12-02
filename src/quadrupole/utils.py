@@ -1,6 +1,7 @@
-from PySide6.QtGui import QRegularExpressionValidator
-from enum import Enum
 import time
+from enum import Enum
+
+from PySide6.QtGui import QRegularExpressionValidator
 
 FLOAT_VALIDATOR = QRegularExpressionValidator("[+-]?[0-9]*[.,]?[0-9]*([Ee][+-]?[0-9]+)?")
 

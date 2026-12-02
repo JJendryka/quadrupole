@@ -1,19 +1,17 @@
-from PySide6.QtWidgets import QWidget, QCheckBox
-from PySide6.QtCharts import QChartView, QChart, QValueAxis, QLogValueAxis, QAbstractSeries, QLineSeries
-from PySide6.QtCore import Qt, QMargins, Signal, Slot
-from PySide6.QtGui import QPainter, QMouseEvent
-
-from ui.time_chart import Ui_timeChart
-
-from config import ParamConfig
-from utils import DataPacket, FLOAT_VALIDATOR
-
 import logging
+
+from PySide6.QtCharts import QAbstractSeries, QChart, QChartView, QLineSeries, QLogValueAxis, QValueAxis
+from PySide6.QtCore import QMargins, Qt, Signal, Slot
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QCheckBox, QWidget
+
+from quadrupole.config import ParamConfig
+from quadrupole.utils import FLOAT_VALIDATOR, DataPacket
 
 
 class CustomChart(QWidget):
     def __init__(self, parent=None):
-        super(CustomChart, self).__init__(parent)
+        super().__init__(parent)
         self.chart = QChart()
         self.chartView = ModifiedChartView(self.chart)
         self.ui = None
@@ -64,11 +62,9 @@ class CustomChart(QWidget):
         self.ui.resetButton.clicked.connect(self.resetView)
         self.chartView.viewChanged.connect(self.viewChanged)
 
-
     def setup(self, params: dict[str, ParamConfig]):
         self.params = params
         for identifier, param in params.items():
-
             # Creating a series for each parameter
             self.series[identifier] = self.createSeries()
             self.chart.addSeries(self.series[identifier])
@@ -82,21 +78,14 @@ class CustomChart(QWidget):
             self.checkboxes[identifier] = QCheckBox(param.name)
             self.ui.checkboxLayout.addWidget(self.checkboxes[identifier])
             self.checkboxes[identifier].setStyleSheet(
-                "QCheckBox {background-color:"
-                + self.series[identifier].color().name()
-                + "}"
+                "QCheckBox {background-color:" + self.series[identifier].color().name() + "}"
             )
-            # Weird lambda to capture parameter
+            # Bind identifier as a default arg so the lambda captures this iteration's value.
             self.checkboxes[identifier].clicked.connect(
-                (
-                    lambda identifier: lambda value: self.checkboxClicked(
-                        identifier, value
-                    )
-                )(identifier)
+                lambda value, identifier=identifier: self.checkboxClicked(identifier, value)
             )
 
             self.data[identifier] = []
-            
 
         # Setting lineedits
         self.ui.minXEdit.setValidator(FLOAT_VALIDATOR)
@@ -129,12 +118,11 @@ class CustomChart(QWidget):
         self.updateSeries(packet)
 
         self.scale()
-        
+
     def checkboxClicked(self, param, value):
         self.series[param].setVisible(value)
         self.scale()
 
-        
     def clear(self):
         for series in self.series.values():
             series.clear()
@@ -143,11 +131,10 @@ class CustomChart(QWidget):
 
         logging.debug("Clearing series and data")
 
-
     @Slot(float, float)
     def mouseMoved(self, x: float, y: float):
-        self.ui.xLabel.setText("{:.2E}".format(x))
-        self.ui.yLabel.setText("{:.2E}".format(y))
+        self.ui.xLabel.setText(f"{x:.2E}")
+        self.ui.yLabel.setText(f"{y:.2E}")
 
     def scaleChanged(self):
         self.xMin = float(self.ui.minXEdit.text())
@@ -165,8 +152,8 @@ class CustomChart(QWidget):
             xMin = max(self.xMin, 1e-20)
             xMax = max(self.xMax, 1e-18)
         self.xAxis.setRange(xMin, xMax)
-        self.ui.minXEdit.setText("{:.2E}".format(xMin))
-        self.ui.maxXEdit.setText("{:.2E}".format(xMax))
+        self.ui.minXEdit.setText(f"{xMin:.2E}")
+        self.ui.maxXEdit.setText(f"{xMax:.2E}")
 
     def updateYRange(self):
         yMin = self.yMin
@@ -175,8 +162,8 @@ class CustomChart(QWidget):
             yMin = max(self.yMin, 1e-20)
             yMax = max(self.yMax, 1e-18)
         self.yAxis.setRange(yMin, yMax)
-        self.ui.minYEdit.setText("{:.2E}".format(yMin))
-        self.ui.maxYEdit.setText("{:.2E}".format(yMax))
+        self.ui.minYEdit.setText(f"{yMin:.2E}")
+        self.ui.maxYEdit.setText(f"{yMax:.2E}")
 
     def viewChanged(self):
         self.xMin = self.xAxis.min()
@@ -192,7 +179,7 @@ class CustomChart(QWidget):
 
     def setLogXAxis(self, is_log=True):
         self.is_x_log = is_log
-        logging.debug(f'Setting x axis to {"log" if is_log else "linear"}')
+        logging.debug(f"Setting x axis to {'log' if is_log else 'linear'}")
 
         for series in self.series.values():
             series.detachAxis(self.xAxis)
@@ -204,17 +191,16 @@ class CustomChart(QWidget):
         else:
             self.xAxis = QValueAxis()
         self.xAxis.setLabelFormat("%.2e")
-        
+
         self.chart.addAxis(self.xAxis, Qt.AlignBottom)
         for series in self.series.values():
             series.attachAxis(self.xAxis)
-        
-        self.updateXRange()
 
+        self.updateXRange()
 
     def setLogYAxis(self, is_log=True):
         self.is_y_log = is_log
-        logging.debug(f'Setting y axis to {"log" if is_log else "linear"}')
+        logging.debug(f"Setting y axis to {'log' if is_log else 'linear'}")
 
         for series in self.series.values():
             series.detachAxis(self.yAxis)
@@ -239,11 +225,11 @@ class ModifiedChartView(QChartView):
     viewChanged = Signal()
 
     def __init__(self, chart):
-        super(ModifiedChartView, self).__init__(chart)
+        super().__init__(chart)
         self.setMouseTracking(True)
 
     def mouseMoveEvent(self, event):
-        super(ModifiedChartView, self).mouseMoveEvent(event)
+        super().mouseMoveEvent(event)
         widgetPos = event.localPos()
         scenePos = self.mapToScene(widgetPos.x(), widgetPos.y())
         chartPos = self.chart().mapFromScene(scenePos)
@@ -252,5 +238,5 @@ class ModifiedChartView(QChartView):
         self.mouseMoved.emit(value.x(), value.y())
 
     def mouseReleaseEvent(self, event):
-        super(ModifiedChartView, self).mouseReleaseEvent(event)
+        super().mouseReleaseEvent(event)
         self.viewChanged.emit()

@@ -1,17 +1,15 @@
-from PySide6.QtCharts import QScatterSeries
-from PySide6.QtCharts import QLineSeries
-
-
-from customChart import CustomChart
-from ui.two_d_chart import Ui_twoDChart
-from utils import DataPacket
-from config import ParamConfig
-from queue import Queue
 import logging
+
+from PySide6.QtCharts import QScatterSeries
+
+from quadrupole.customChart import CustomChart
+from quadrupole.ui.two_d_chart import Ui_twoDChart
+from quadrupole.utils import DataPacket
+
 
 class TwoDChart(CustomChart):
     def __init__(self, parent=None):
-        super(TwoDChart, self).__init__(parent)
+        super().__init__(parent)
         self.selected = None
 
         self.points = 5000
@@ -23,7 +21,7 @@ class TwoDChart(CustomChart):
         self.ui.horizontalLayout.replaceWidget(self.ui.chart, self.chartView)
 
     def setup(self, params: dict[str, str]):
-        super(TwoDChart, self).setup(params)
+        super().setup(params)
 
         for param in self.params.values():
             self.ui.xAxisCombobox.addItem(param.name)
@@ -72,7 +70,8 @@ class TwoDChart(CustomChart):
                 self.xMax = max(self.data[self.selected])
                 x = self.xMax - self.xMin
                 # Fix for bug when setting scale with the same or reversed numbers
-                if x<=0: x = 1
+                if x <= 0:
+                    x = 1
                 self.xMax += 0.1 * x
                 self.xMin -= 0.1 * x
 
@@ -89,13 +88,12 @@ class TwoDChart(CustomChart):
                         self.yMin = min(self.yMin, point.y())
                         self.yMax = max(self.yMax, point.y())
 
-
             y = self.yMax - self.yMin
             # Fix for bug when setting scale with the same or reversed numbers
-            if y<=0: y=1
+            if y <= 0:
+                y = 1
             self.yMax += 0.1 * y
             self.yMin -= 0.1 * y
 
             self.updateYRange()
             logging.debug("Rescaling y")
-

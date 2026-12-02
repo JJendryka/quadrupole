@@ -20,11 +20,11 @@ from PySide6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout,
     QPushButton, QSizePolicy, QSpacerItem, QTabWidget,
     QTextEdit, QVBoxLayout, QWidget)
 
-from paramDock import ParamDock
-from sweepWidget import SweepWidget
-from threeDChart import ThreeDChart
-from timeChart import TimeChart
-from twoDChart import TwoDChart
+from quadrupole.paramDock import ParamDock
+from quadrupole.sweepWidget import SweepWidget
+from quadrupole.threeDChart import ThreeDChart
+from quadrupole.timeChart import TimeChart
+from quadrupole.twoDChart import TwoDChart
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):

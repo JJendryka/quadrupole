@@ -1,9 +1,10 @@
-import pyvisa
-import time
 import logging
 
-from config import ControllerConfig, ParamConfig
-from controllers.controller import Controller
+import pyvisa
+
+from quadrupole.config import ControllerConfig
+from quadrupole.controllers.controller import Controller
+
 
 class AFGController(Controller):
     def __init__(self, config):
@@ -27,53 +28,35 @@ class AFGController(Controller):
 
     @staticmethod
     def getIsEditableDict() -> dict[str, bool]:
-        return {
-            "amplitude": True,
-            "offset": True,
-            "frequency": True
-        }
-    
+        return {"amplitude": True, "offset": True, "frequency": True}
+
     @staticmethod
     def getUnitDict() -> dict[str, str]:
-        return {
-            "amplitude": "Vpp",
-            "offset": "V",
-            "frequency": "Hz"
-        }
+        return {"amplitude": "Vpp", "offset": "V", "frequency": "Hz"}
 
     @staticmethod
     def getMinDict() -> dict[str, float]:
-        return {
-            "amplitude": 0.001,
-            "offset": -4.999,
-            "frequency": 1e-6
-        }
+        return {"amplitude": 0.001, "offset": -4.999, "frequency": 1e-6}
 
     @staticmethod
     def getMaxDict() -> dict[str, float]:
-        return {
-            "amplitude": 9.999,
-            "offset": 4.999,
-            "frequency": 60e6
-        }
+        return {"amplitude": 9.999, "offset": 4.999, "frequency": 60e6}
 
     def parseConfig(self):
         for param in self.config.params:
             if param.json.get("channel", 0) == 1 or param.json.get("channel", 0) == 2:
                 if param.type == "amplitude":
-                    self.amplitudeParam[param.json["channel"]-1] = param.name
+                    self.amplitudeParam[param.json["channel"] - 1] = param.name
                 elif param.type == "offset":
-                    self.offsetParam[param.json["channel"]-1] = param.name
+                    self.offsetParam[param.json["channel"] - 1] = param.name
                 elif param.type == "frequency":
-                    self.frequencyParam[param.json["channel"]-1] = param.name
+                    self.frequencyParam[param.json["channel"] - 1] = param.name
                 else:
                     logging.error(f"Invalid parameter name {param}")
             else:
                 logging.error(f"Not specified or invalid channel (should be 1 or 2) for param {param.name}")
 
-
         return True
-
 
     def connect(self) -> bool:
         if self.device is None:
@@ -99,29 +82,28 @@ class AFGController(Controller):
     def adjust(self, param: str, value: float) -> None:
         if param == self.amplitudeParam[0]:
             self.amplitude[0] = value
-            self.device.write("SOURce1:VOLTage:LEVel:IMMediate:AMPLitude {:.0f}mVpp".format(int(value*1000)))
+            self.device.write(f"SOURce1:VOLTage:LEVel:IMMediate:AMPLitude {int(value * 1000):.0f}mVpp")
         elif param == self.amplitudeParam[1]:
             self.amplitude[1] = value
-            self.device.write("SOURce2:VOLTage:LEVel:IMMediate:AMPLitude {:.0f}mVpp".format(int(value*1000)))
+            self.device.write(f"SOURce2:VOLTage:LEVel:IMMediate:AMPLitude {int(value * 1000):.0f}mVpp")
         elif param == self.offsetParam[0]:
             self.offset[0] = value
-            self.device.write("SOURce1:VOLTage:LEVel:IMMediate:OFFSet {:.0f}mV".format(int(value*1000)))
+            self.device.write(f"SOURce1:VOLTage:LEVel:IMMediate:OFFSet {int(value * 1000):.0f}mV")
         elif param == self.offsetParam[1]:
             self.offset[1] = value
-            self.device.write("SOURce2:VOLTage:LEVel:IMMediate:OFFSet {:.0f}mV".format(int(value*1000)))
+            self.device.write(f"SOURce2:VOLTage:LEVel:IMMediate:OFFSet {int(value * 1000):.0f}mV")
         elif param == self.frequencyParam[0]:
             self.frequency[0] = value
-            self.device.write("SOURce1:FREQuency:FIXed {:.0f}Hz".format(value))
+            self.device.write(f"SOURce1:FREQuency:FIXed {value:.0f}Hz")
         elif param == self.frequencyParam[1]:
             self.frequency[1] = value
-            self.device.write("SOURce2:FREQuency:FIXed {:.0f}Hz".format(value))
+            self.device.write(f"SOURce2:FREQuency:FIXed {value:.0f}Hz")
 
     def prepare(self) -> None:
         if "waveformOne" in self.config.json:
             self.device.write(f"SOURce1:FUNCtion:SHAPe {self.config.json['waveformOne']}")
         if "waveformTwo" in self.config.json:
             self.device.write(f"SOURce2:FUNCtion:SHAPe {self.config.json['waveformTwo']}")
-
 
     def enable(self, state: bool):
         if state:

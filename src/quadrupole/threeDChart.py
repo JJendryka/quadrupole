@@ -1,32 +1,27 @@
-from PySide6.QtWidgets import QWidget, QCheckBox
-from PySide6.QtCharts import QChartView, QChart, QValueAxis, QAbstractSeries, QLineSeries
-from PySide6.QtCore import Qt, QMargins, Signal, Slot
-from PySide6.QtGui import QPainter, QMouseEvent
-from PySide6 import QtCore
-
-from ui.three_d_chart import Ui_threeDChart
-
-from config import ParamConfig
-from utils import DataPacket, FLOAT_VALIDATOR
-import logging
+from typing import Any
 
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
-import matplotlib.pyplot as plt
-from matplotlib.figure import Figure
 from matplotlib.colors import Normalize
+from matplotlib.figure import Figure
+from PySide6 import QtCore
+from PySide6.QtWidgets import QWidget
+
+from quadrupole.config import ParamConfig
+from quadrupole.ui.three_d_chart import Ui_threeDChart
+from quadrupole.utils import FLOAT_VALIDATOR, DataPacket
 
 
 class MplCanvas(FigureCanvasQTAgg):
-
     def __init__(self, parent=None):
         self.fig = Figure()
         self.axes = self.fig.add_subplot(111)
-        super(MplCanvas, self).__init__(self.fig)
+        super().__init__(self.fig)
+
 
 class ThreeDChart(QWidget):
     def __init__(self, parent=None):
-        super(ThreeDChart, self).__init__(parent)
+        super().__init__(parent)
         self.ui = None
 
         self.xMin: float = 0
@@ -78,11 +73,11 @@ class ThreeDChart(QWidget):
         self.ui.horizontalLayout.replaceWidget(self.ui.chart, self.plotWidget)
         data = np.zeros((5, 5))
         data[:] = np.nan
-        self.imshow = self.plotWidget.axes.imshow(data, origin='lower')
-        self.plotWidget.mpl_connect('motion_notify_event', self.mouse_event)
+        self.imshow = self.plotWidget.axes.imshow(data, origin="lower")
+        self.plotWidget.mpl_connect("motion_notify_event", self.mouse_event)
 
         # show window
-        self.show() 
+        self.show()
 
     def setupUi(self):
         self.ui = Ui_threeDChart()
@@ -90,15 +85,17 @@ class ThreeDChart(QWidget):
 
         self.ui.zMinLineEdit.setValidator(FLOAT_VALIDATOR)
         self.ui.zMaxLineEdit.setValidator(FLOAT_VALIDATOR)
-        self.ui.zMinLineEdit.setText("{:.2E}".format(0))
-        self.ui.zMaxLineEdit.setText("{:.2E}".format(1))
+        self.ui.zMinLineEdit.setText(f"{0:.2E}")
+        self.ui.zMaxLineEdit.setText(f"{1:.2E}")
 
-    def setRanges(self, paramX: str, paramY: str, minX: float, maxX: float, stepX:int, minY: float, maxY: float, stepY: int):
+    def setRanges(
+        self, paramX: str, paramY: str, minX: float, maxX: float, stepX: int, minY: float, maxY: float, stepY: int
+    ):
         # Deleting old data
         self.data = {}
         for param in self.params.keys():
             self.data[param] = [[0]]
-        
+
         # Seting up new matrices
         for parameter in self.params.keys():
             self.data[parameter] = np.zeros((stepY, stepX))
@@ -120,8 +117,8 @@ class ThreeDChart(QWidget):
         self.plotWidget = newPlotWidget
         data = np.zeros((stepY, stepX))
         data[:] = np.nan
-        self.imshow = self.plotWidget.axes.imshow(data, origin='lower')
-        self.plotWidget.mpl_connect('motion_notify_event', self.mouse_event)
+        self.imshow = self.plotWidget.axes.imshow(data, origin="lower")
+        self.plotWidget.mpl_connect("motion_notify_event", self.mouse_event)
 
         self.createLabels()
 
@@ -139,20 +136,21 @@ class ThreeDChart(QWidget):
         # Redrawing
         self.draw()
 
-
     def draw(self):
         # Normalize data to [0, 1]
         data = self.data[self.selected]
         if self.ui.scaleZCheckbox.isChecked() and not np.all(np.isnan(data)):
             self.imshow.set_norm(Normalize(np.nanmin(data), np.nanmax(data)))
-            self.ui.zMinLineEdit.setText("{:.2E}".format(np.nanmin(data)))
-            self.ui.zMaxLineEdit.setText("{:.2E}".format(np.nanmax(data)))
+            self.ui.zMinLineEdit.setText(f"{np.nanmin(data):.2E}")
+            self.ui.zMaxLineEdit.setText(f"{np.nanmax(data):.2E}")
         else:
             self.imshow.set_norm(Normalize(float(self.ui.zMinLineEdit.text()), float(self.ui.zMaxLineEdit.text())))
         # Set new data and redraw
         self.imshow.set_data(data)
 
-        self.plotWidget.setGeometry(QtCore.QRect(0, 0, self.ui.chartLayout.geometry().width(), self.ui.chartLayout.geometry().height()-20))
+        self.plotWidget.setGeometry(
+            QtCore.QRect(0, 0, self.ui.chartLayout.geometry().width(), self.ui.chartLayout.geometry().height() - 20)
+        )
         self.plotWidget.draw()
 
     def lineEditChanged(self, value):
@@ -169,28 +167,27 @@ class ThreeDChart(QWidget):
         self.ui.zMinLineEdit.setEnabled(not state)
         self.ui.zMaxLineEdit.setEnabled(not state)
 
-
     def createLabels(self):
-        x_count = min(self.xDataSteps, 6) # Get count of ticks
-        x_positions = np.linspace(0, self.xDataSteps-1, num=x_count) # Distribute ticks linearly
-        x_values = np.linspace(self.xDataMin, self.xDataMax, num=x_count) # Get label values
-        x_labels = [f"{value:.2e}" for value in x_values] # Format labels in scientific notation
-        self.plotWidget.axes.set_xticks(x_positions, x_labels) # Set new ticks and labels
-        self.plotWidget.axes.tick_params(axis="x", labelrotation=90) # Set label orientation
+        x_count = min(self.xDataSteps, 6)  # Get count of ticks
+        x_positions = np.linspace(0, self.xDataSteps - 1, num=x_count)  # Distribute ticks linearly
+        x_values = np.linspace(self.xDataMin, self.xDataMax, num=x_count)  # Get label values
+        x_labels = [f"{value:.2e}" for value in x_values]  # Format labels in scientific notation
+        self.plotWidget.axes.set_xticks(x_positions, x_labels)  # Set new ticks and labels
+        self.plotWidget.axes.tick_params(axis="x", labelrotation=90)  # Set label orientation
 
         # Same for y
-        y_count = min(self.yDataSteps, 6) # Get count of ticks
-        y_positions = np.linspace(0, self.yDataSteps-1, num=y_count) # Distribute ticks linearly
-        y_values = np.linspace(self.yDataMin, self.yDataMax, num=y_count) # Get label values
-        y_labels = [f"{value:.2e}" for value in y_values] # Format labels in scientific notation
-        self.plotWidget.axes.set_yticks(y_positions, y_labels) # Set new ticks and labels
+        y_count = min(self.yDataSteps, 6)  # Get count of ticks
+        y_positions = np.linspace(0, self.yDataSteps - 1, num=y_count)  # Distribute ticks linearly
+        y_values = np.linspace(self.yDataMin, self.yDataMax, num=y_count)  # Get label values
+        y_labels = [f"{value:.2e}" for value in y_values]  # Format labels in scientific notation
+        self.plotWidget.axes.set_yticks(y_positions, y_labels)  # Set new ticks and labels
 
     def mouse_event(self, event):
         if self.xDataMin is not None and event.xdata is not None and event.ydata is not None:
-            x = int(event.xdata+0.5)
-            x_real = self.xDataMin + ((self.xDataMax-self.xDataMin) / (self.xDataSteps-1)) * x
-            y = int(event.ydata+0.5)
-            y_real = self.yDataMin + ((self.yDataMax-self.yDataMin) / (self.yDataSteps-1)) * y
+            x = int(event.xdata + 0.5)
+            x_real = self.xDataMin + ((self.xDataMax - self.xDataMin) / (self.xDataSteps - 1)) * x
+            y = int(event.ydata + 0.5)
+            y_real = self.yDataMin + ((self.yDataMax - self.yDataMin) / (self.yDataSteps - 1)) * y
             self.ui.xLabel.setText(f"{x_real:.2e}")
             self.ui.yLabel.setText(f"{y_real:.2e}")
             z = self.imshow.format_cursor_data(self.imshow.get_cursor_data(event))
@@ -199,7 +196,6 @@ class ThreeDChart(QWidget):
 
     def resizeEvent(self, event):
         self.resizeFunction()
-
 
     def resizeFunction(self):
         if self.plotWidget is not None:
