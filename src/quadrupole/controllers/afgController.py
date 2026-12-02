@@ -2,7 +2,7 @@ import logging
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
-from quadrupole.device import Device, list_resources
+from quadrupole.device import Device
 
 
 class AFGController(Controller):
@@ -43,6 +43,10 @@ class AFGController(Controller):
         return {"amplitude": 9.999, "offset": 4.999, "frequency": 60e6}
 
     def parseConfig(self):
+        if self.address is None:
+            logging.error('No VISA "address" specified')
+            return False
+
         for param in self.config.params:
             assert param.json is not None
             if param.json.get("channel", 0) == 1 or param.json.get("channel", 0) == 2:
@@ -63,36 +67,21 @@ class AFGController(Controller):
         if self.device is not None and self.device.is_connected:
             return True
 
-        if self.address is not None:
-            self.device = Device(self.address)
-            if not self.device.connect():
-                return False
-            resp = self.device.query("*IDN?")
-            if "AFG1062" in resp:
-                logging.info("TEK: Connected")
-                self.prepare()
-                return True
-            logging.error(f"Unexpected device at {self.address}: {resp}")
-            self.device.close()
-            self.device = None
+        if self.address is None:
+            logging.error('No VISA "address" specified')
             return False
 
-        # No address configured: fall back to scanning USB resources
-        # for an AFG1062 (legacy behaviour).
-        for resource in list_resources():
-            if "USB" not in resource:
-                continue
-            logging.info(f"TEK: Connecting to: {resource}")
-            device = Device(resource)
-            if not device.connect():
-                continue
-            resp = device.query("*IDN?")
-            if "AFG1062" in resp:
-                logging.info("TEK: Connected")
-                self.device = device
-                self.prepare()
-                return True
-            device.close()
+        self.device = Device(self.address)
+        if not self.device.connect():
+            return False
+        resp = self.device.query("*IDN?")
+        if "AFG1062" in resp:
+            logging.info("TEK: Connected")
+            self.prepare()
+            return True
+        logging.error(f"Unexpected device at {self.address}: {resp}")
+        self.device.close()
+        self.device = None
         return False
 
     def adjust(self, param: str, value: float) -> None:

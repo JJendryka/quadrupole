@@ -8,17 +8,8 @@ from typing import Any
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from quadrupole.config import Config, ControllerConfig, ParamConfig
-from quadrupole.controllers.afgController import AFGController
+from quadrupole.controllers import discover_controllers
 from quadrupole.controllers.controller import Controller
-from quadrupole.controllers.dummyController import DummyController
-from quadrupole.controllers.euroController import EuroController
-from quadrupole.controllers.fyController import FYController
-from quadrupole.controllers.impedanceController import ImpedanceController
-from quadrupole.controllers.keithleyController import KeithleyController
-from quadrupole.controllers.pressureController import PressureController
-from quadrupole.controllers.rudiController import RudiController
-from quadrupole.controllers.sdmController import SDMController
-from quadrupole.controllers.spdController import SPDController
 from quadrupole.utils import DataPacket
 
 
@@ -81,20 +72,34 @@ class Executor(QObject):
                 self.paramValues[param.name] = None
 
     def initControllers(self) -> None:
-        self.controllerTemplates[DummyController.getName()] = DummyController
-        self.controllerTemplates[KeithleyController.getName()] = KeithleyController
-        self.controllerTemplates[SPDController.getName()] = SPDController
-        self.controllerTemplates[SDMController.getName()] = SDMController
-        self.controllerTemplates[AFGController.getName()] = AFGController
-        self.controllerTemplates[RudiController.getName()] = RudiController
-        self.controllerTemplates[ImpedanceController.getName()] = ImpedanceController
-        self.controllerTemplates[FYController.getName()] = FYController
-        self.controllerTemplates[EuroController.getName()] = EuroController
-        self.controllerTemplates[PressureController.getName()] = PressureController
+        self.controllerTemplates = discover_controllers()
 
         for controller in self.config.controllers:
-            assert controller.type is not None
-            self.addController(self.controllerTemplates[controller.type](controller), controller)
+            if controller.type is None:
+                logging.error("Omitting controller without a type")
+                continue
+            template = self.controllerTemplates.get(controller.type)
+            if template is None:
+                logging.error(f'Unknown controller type "{controller.type}"; omitting it')
+                continue
+            try:
+                instance = template(controller)
+            except Exception:
+                logging.exception(f'Failed to create "{controller.type}" controller; omitting it')
+                continue
+            # Controllers parse their config in __init__ via parseConfig();
+            # a False result means parsing failed, so omit the controller.
+            # (parseConfig is idempotent for all current controllers.)
+            parse_config = getattr(instance, "parseConfig", None)
+            if callable(parse_config):
+                try:
+                    if parse_config() is False:
+                        logging.error(f'"{controller.type}" controller failed to parse its config; omitting it')
+                        continue
+                except Exception:
+                    logging.exception(f'"{controller.type}" controller failed to parse its config; omitting it')
+                    continue
+            self.addController(instance, controller)
 
     def addController(self, controller: Controller, config: ControllerConfig) -> None:
         if controller.connect():

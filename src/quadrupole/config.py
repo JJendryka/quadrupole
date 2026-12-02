@@ -37,7 +37,14 @@ class Config:
         assert self.json is not None
         if "controllers" in self.json and isinstance(self.json["controllers"], list):
             for controller in self.json["controllers"]:
-                self.controllers.append(ControllerConfig(controller, self))
+                if not isinstance(controller, dict):
+                    logging.error(f"Omitting invalid controller entry (expected object): {controller!r}")
+                    continue
+                try:
+                    self.controllers.append(ControllerConfig(controller, self))
+                except Exception:
+                    logging.exception("Failed to parse controller config; omitting it")
+                    continue
         elif "controllers" not in self.json:
             logging.error('No "controllers" list in config file')
         elif not isinstance(self.json["controllers"], list):
@@ -64,6 +71,21 @@ class ControllerConfig:
             logging.error("No type specified for one of the controllers")
 
         self.address = self._parse_address()
+
+        if "params" in self.json and isinstance(self.json["params"], list):
+            for param in self.json["params"]:
+                if not isinstance(param, dict):
+                    logging.error(f"Omitting invalid param entry (expected object): {param!r}")
+                    continue
+                try:
+                    self.params.append(ParamConfig(param, self))
+                except Exception:
+                    logging.exception("Failed to parse param config; omitting it")
+                    continue
+        elif "params" not in self.json:
+            logging.error(f'No "params" list in config for {self.type} controller')
+        elif not isinstance(self.json["params"], list):
+            logging.error(f'"params" object in config for {self.type} controller is not a list')
 
     def _parse_address(self) -> str | None:
         """Return the VISA resource address for this controller.
@@ -103,14 +125,6 @@ class ControllerConfig:
             )
             return visa_address_from_port(self.json["port"])
         return None
-
-        if "params" in self.json and isinstance(self.json["params"], list):
-            for param in self.json["params"]:
-                self.params.append(ParamConfig(param, self))
-        elif "params" not in self.json:
-            logging.error(f'No "params" list in config for {self.type} controller')
-        elif not isinstance(self.json["params"], list):
-            logging.error(f'"params" object in config for {self.type} controller is not a list')
 
 
 class ParamConfig:

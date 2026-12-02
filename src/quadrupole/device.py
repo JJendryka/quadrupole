@@ -40,15 +40,6 @@ def visa_address_from_usb(usb: str) -> str:
     return usb
 
 
-def list_resources() -> tuple[str, ...]:
-    """List VISA resources visible through the pyvisa-py backend."""
-    rm = pyvisa.ResourceManager("@py")
-    try:
-        return rm.list_resources()
-    finally:
-        rm.close()
-
-
 class Device:
     """Single shared connection class for every instrument.
 

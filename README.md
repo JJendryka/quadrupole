@@ -11,6 +11,7 @@ and visualising results live in 1D / 2D / 3D and time charts.
 - [Usage](#usage)
   - [Command-line options](#command-line-options)
   - [Configuration files](#configuration-files)
+    - [Finding device addresses (pyvisa-shell)](#finding-device-addresses-pyvisa-shell)
   - [Sweep profiles](#sweep-profiles)
   - [Output and logs](#output-and-logs)
 - [Supported Instruments](#supported-instruments)
@@ -146,8 +147,54 @@ transport are in [`configs/examples/visa.json`](configs/examples/visa.json):
 | Serial (Linux) | `ASRL/dev/ttyUSB0::INSTR` |
 | Raw TCP socket (Rudi Modbus TCP) | `TCPIP0::169.254.100.22::502::SOCKET` |
 
-`afg` and `keithley` may omit `address`, in which case they fall back to
-scanning USB / GPIB resources respectively (legacy behaviour).
+Every controller requires an explicit `address`; there is no
+auto-discovery / scanning fallback. Use the `pyvisa-shell` workflow below
+to find the address for your instrument.
+
+#### Finding device addresses (`pyvisa-shell`)
+
+Use the interactive PyVISA shell shipped with `pyvisa` to list the VISA
+resources visible on the machine and copy the exact string into `address`
+in your config. Run it from the repo root (after `uv sync`, so the project
+venv provides `pyvisa-shell`):
+
+```sh
+uv run pyvisa-shell --backend @py
+```
+
+`--backend @py` is required: the app opens every instrument through the
+`pyvisa-py` backend (`ResourceManager("@py")` in
+[`src/quadrupole/device.py`](src/quadrupole/device.py)), while the shell
+defaults to the NI-VISA (`ivi`) backend, which would not see the same
+devices.
+
+Inside the shell:
+
+```
+(visa) list
+(visa) open 0
+(visa) query *IDN?
+(visa) exit
+```
+
+- `list` — list all connected resources (USB, GPIB and serial `ASRL…`
+  devices show up here). Copy the printed resource string verbatim into
+  the controller's `address`, e.g. `USB0::0xF4EC::0x1430::…::0::INSTR`.
+- `open <n>` / `open <address>` — open a resource by list index or by
+  address string, then `query *IDN?` to verify it answers and identify
+  which instrument it is. `help` lists all shell commands.
+- LAN / VXI-11 and raw-socket devices are not reliably auto-discovered by
+  `list` (pyvisa-py only scans the default network interface). For those,
+  open the address directly with the instrument's IP, e.g.
+  `open TCPIP0::192.168.1.4::inst0::INSTR` (or
+  `TCPIP0::169.254.100.22::502::SOCKET` for the Rudi PSU), then
+  `query *IDN?`.
+
+Quick non-interactive equivalent (same backend, same result as `list`):
+
+```sh
+uv run python -c "import pyvisa; print(pyvisa.ResourceManager('@py').list_resources())"
+```
 
 ### Sweep profiles
 
@@ -179,6 +226,14 @@ Select the file from the sweep widget in the GUI.
 
 ## Supported Instruments
 
+Controllers are discovered automatically from
+[`src/quadrupole/controllers/`](src/quadrupole/controllers/) by
+[`discover_controllers()`](src/quadrupole/controllers/__init__.py) — no
+manual registration is needed; adding a new `*Controller.py` file there
+is enough. Modules or classes that fail to import or register, config
+entries that fail to parse, and controllers whose `parseConfig()` fails
+are logged and omitted, so one broken driver cannot take down the others.
+
 Driver names (`type` in the config) and their implementations:
 
 | Config `type` | Driver |
@@ -188,6 +243,7 @@ Driver names (`type` in the config) and their implementations:
 | `spd` | [`src/quadrupole/controllers/spdController.py`](src/quadrupole/controllers/spdController.py) |
 | `sdm` | [`src/quadrupole/controllers/sdmController.py`](src/quadrupole/controllers/sdmController.py) |
 | `afg` | [`src/quadrupole/controllers/afgController.py`](src/quadrupole/controllers/afgController.py) |
+| `sdg` | [`src/quadrupole/controllers/sdgController.py`](src/quadrupole/controllers/sdgController.py) — Siglent SDG series (frequency / amplitude / offset per channel, waveform via `waveformOne` / `waveformTwo` config keys) |
 | `rudi` | [`src/quadrupole/controllers/rudiController.py`](src/quadrupole/controllers/rudiController.py) |
 | `impedance` | [`src/quadrupole/controllers/impedanceController.py`](src/quadrupole/controllers/impedanceController.py) |
 | `fy` | [`src/quadrupole/controllers/fyController.py`](src/quadrupole/controllers/fyController.py) |

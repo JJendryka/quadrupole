@@ -2,7 +2,7 @@ import logging
 
 from quadrupole.config import ControllerConfig
 from quadrupole.controllers.controller import Controller
-from quadrupole.device import Device, list_resources
+from quadrupole.device import Device
 
 
 class KeithleyController(Controller):
@@ -55,6 +55,10 @@ class KeithleyController(Controller):
         return {}
 
     def parseConfig(self):
+        if self.address is None:
+            logging.error('No VISA "address" specified')
+            return False
+
         if "is_cc" in self.config.json:
             self.is_cc = self.config.json["is_cc"]
         else:
@@ -98,36 +102,20 @@ class KeithleyController(Controller):
         if self.device is not None and self.device.is_connected:
             return True
 
-        if self.address is not None:
-            logging.info(f"Connecting to {self.address}")
-            self.device = Device(self.address)
-            if not self.device.connect():
-                return False
-            try:
-                self._setup()
-                return True
-            except Exception:
-                logging.exception(f"Failed to set up Keithley at {self.address}")
-                return False
+        if self.address is None:
+            logging.error('No VISA "address" specified')
+            return False
 
-        # No address configured: fall back to scanning GPIB resources
-        # (legacy behaviour).
-        for resource in list_resources():
-            if "GPIB" not in resource:
-                continue
-            logging.info(f"Connecting to {resource}")
-            device = Device(resource)
-            if not device.connect():
-                continue
-            try:
-                self.device = device
-                self._setup()
-                return True
-            except Exception:
-                device.close()
-                self.device = None
-                return False
-        return False
+        logging.info(f"Connecting to {self.address}")
+        self.device = Device(self.address)
+        if not self.device.connect():
+            return False
+        try:
+            self._setup()
+            return True
+        except Exception:
+            logging.exception(f"Failed to set up Keithley at {self.address}")
+            return False
 
     def enable(self, state: bool):
         assert self.device is not None
