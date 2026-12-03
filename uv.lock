@@ -639,9 +639,6 @@ wheels = [
 ]
 
 [package.optional-dependencies]
-gpib-ctypes = [
-    { name = "gpib-ctypes" },
-]
 serial = [
     { name = "pyserial" },
 ]
@@ -654,11 +651,12 @@ name = "quadrupole"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "gpib-ctypes", marker = "sys_platform == 'linux'" },
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "pyside6" },
     { name = "pyvisa" },
-    { name = "pyvisa-py", extra = ["gpib-ctypes", "serial", "usb"] },
+    { name = "pyvisa-py", extra = ["serial", "usb"] },
 ]
 
 [package.dev-dependencies]
@@ -669,11 +667,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "gpib-ctypes", marker = "sys_platform == 'linux'", specifier = ">=0.3" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pyside6", specifier = ">=6.8" },
     { name = "pyvisa", specifier = ">=1.14" },
-    { name = "pyvisa-py", extras = ["serial", "usb", "gpib-ctypes"], specifier = ">=0.7" },
+    { name = "pyvisa-py", extras = ["serial", "usb"], specifier = ">=0.7" },
 ]
 
 [package.metadata.requires-dev]

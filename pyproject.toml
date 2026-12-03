@@ -14,9 +14,14 @@ dependencies = [
     "pyvisa>=1.14",
     # Pure-Python VISA backend used for every instrument transport
     # (LAN/VXI-11, USB, GPIB, serial/ASRL and raw TCP sockets).
-    # Extras pull in pyvisa-py's own backends: pyserial for ASRL,
-    # pyusb for USB and gpib-ctypes for GPIB.
-    "pyvisa-py[serial,usb,gpib-ctypes]>=0.7",
+    # Extras pull in pyvisa-py's own backends: pyserial for ASRL
+    # (COM ports on Windows, /dev/ttyUSB* on Linux) and pyusb for USB.
+    # On Windows, USB devices additionally need a libusbK/WinUSB driver
+    # (e.g. via Zadig) for pyusb to see them; LAN/serial work without it.
+    "pyvisa-py[serial,usb]>=0.7",
+    # GPIB via pyvisa-py needs linux-gpib (gpib-ctypes), which only
+    # exists on Linux. On Windows/macOS use NI-VISA (@ivi) for GPIB.
+    "gpib-ctypes>=0.3; sys_platform == 'linux'",
 ]
 
 [project.scripts]

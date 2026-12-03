@@ -218,7 +218,9 @@ class Config:
     @staticmethod
     def load_config(filename: str | Path) -> dict[str, Any] | None:
         try:
-            with open(filename) as f:
+            # Explicit UTF-8: on Windows the locale default (e.g. cp1252)
+            # would corrupt non-ASCII config content such as "°C".
+            with open(filename, encoding="utf-8") as f:
                 data = json.load(f)
             logging.info("Loaded config file")
             return data

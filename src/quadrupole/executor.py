@@ -1,7 +1,7 @@
 import csv
 import datetime
 import logging
-import os.path
+import pathlib
 import time
 from typing import Any
 
@@ -643,7 +643,8 @@ class Executor(QObject):
                 self.fileSweepEnabled = False
 
     def openFile(self):
-        os.makedirs("data", exist_ok=True)
+        data_dir = pathlib.Path("data")
+        data_dir.mkdir(parents=True, exist_ok=True)
         t = datetime.datetime.now().strftime("%m-%d")
         val = ""
         if self.sweepTwoEnabled:
@@ -662,12 +663,15 @@ class Executor(QObject):
             file_index = self._cycleIndex()
 
         count = 0
-        name = f"data/{t}-{count}-{safe_title}-{file_index}-{val}.csv"
-        while os.path.isfile(name):
+        name = data_dir / f"{t}-{count}-{safe_title}-{file_index}-{val}.csv"
+        while name.is_file():
             count += 1
-            name = f"data/{t}-{count}-{safe_title}-{file_index}-{val}.csv"
+            name = data_dir / f"{t}-{count}-{safe_title}-{file_index}-{val}.csv"
 
-        self.file = open(name, "w+")
+        # Explicit UTF-8 + newline="" so Windows does not translate
+        # "\n" to "\r\n" (which would corrupt the CSV on re-read) and
+        # non-ASCII units such as "°C" are not mangled by cp1252.
+        self.file = open(name, "w+", encoding="utf-8", newline="")
 
         self.file.write(f"# {self.comment or ''}\n")
 

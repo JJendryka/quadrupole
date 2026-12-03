@@ -1,14 +1,12 @@
 {
-    // Same path string, different storage depending on where VS Code runs:
-    // - Outside the devcontainer: ${workspaceFolder}/.venv is the host venv
-    //   on disk (created by `uv sync` on the host).
-    // - Inside the devcontainer: ${workspaceFolder}/.venv is shadowed by the
-    //   named Docker volume `quadrupole-venv` (see .devcontainer/devcontainer.json
-    //   "mounts"), so the container venv never touches the host .venv.
-    // Do not change this to a container-only absolute path (e.g. /opt/venv):
-    // that would break the host interpreter. The devcontainer customization
-    // in devcontainer.json already points at this same volume-backed path.
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+    // No hard-coded python.defaultInterpreterPath: the venv layout differs
+    // per OS (.venv/bin/python on Linux/macOS, .venv\Scripts\python.exe on
+    // Windows), so a single path string cannot work everywhere. Let VS Code
+    // auto-detect the interpreter (it finds .venv created by `uv sync` on
+    // the current OS). Inside the devcontainer the venv is the named Docker
+    // volume `quadrupole-venv` (see .devcontainer/devcontainer.json
+    // "mounts"), which VS Code also auto-detects via the devcontainer
+    // customization.
     "python.testing.pytestEnabled": false,
     "[python]": {
         "editor.defaultFormatter": "charliermarsh.ruff",

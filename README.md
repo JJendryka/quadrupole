@@ -57,16 +57,24 @@ script (see [`pyproject.toml`](pyproject.toml)).
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/) — manages Python and the virtual environment.
+  On Windows install it with PowerShell:
+  `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+  (or `winget install astral-sh.uv`).
 - Python 3.14 (pinned in [`.python-version`](.python-version); `>=3.12` supported).
-- Qt6 system libraries on Linux — see [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile)
+  uv downloads and manages it automatically — no separate Python install needed.
+- Qt6 system libraries on Linux only — see [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile)
   for the full list, or install your distro's `libegl1 libgl1 libxcb-*` packages.
+  On Windows and macOS, PySide6 ships its own Qt libraries in the wheel, so
+  nothing extra is needed.
 
-No manual `venv` / `pip` needed — uv creates and syncs `.venv` for you.
+No manual `venv` / `pip` needed — uv creates and syncs `.venv` for you
+(`.venv\Scripts\python.exe` on Windows, `.venv/bin/python` on Linux/macOS).
 
 ## Quick Start
 
 ```sh
-# Clone, then from the repo root:
+# Clone, then from the repo root (same commands on Linux, macOS and Windows
+# PowerShell / cmd):
 uv sync            # creates .venv and installs all dependencies from uv.lock
 uv run quadrupole  # launch the app (uses configs/examples/default.json)
 ```
@@ -76,6 +84,12 @@ Try it without any hardware by using the bundled dummy config:
 ```sh
 uv run python -m quadrupole -c configs/examples/default.json --log DEBUG
 ```
+
+On Windows the app uses the native Qt `windows` plugin — no `DISPLAY`,
+`WAYLAND_DISPLAY` or `XAUTHORITY` is needed (those are Linux-only).
+On macOS it uses the `cocoa` plugin. See
+[`ensure_qt_platform()`](src/quadrupole/main.py) and
+[`check_display_available()`](src/quadrupole/main.py).
 
 ## Usage
 
@@ -89,7 +103,7 @@ uv run quadrupole [-c PATH] [--log LEVEL] [--platform PLATFORM] [--visa-backend 
 |---|---|---|
 | `-c`, `--config PATH` | `./configs/examples/default.json` | Path to config file |
 | `--log LEVEL` | `WARNING` | Log level: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `--platform PLATFORM` | auto (Qt auto-detect: `wayland` when `WAYLAND_DISPLAY` is set, else `xcb`) | Qt platform plugin: `xcb`, `wayland`, `offscreen`, … Overrides `QT_QPA_PLATFORM` |
+| `--platform PLATFORM` | auto (Qt auto-detect: `windows` on Windows, `cocoa` on macOS, `wayland` when `WAYLAND_DISPLAY` is set else `xcb` on Linux) | Qt platform plugin: `windows`, `cocoa`, `xcb`, `wayland`, `offscreen`, … Overrides `QT_QPA_PLATFORM` |
 | `--visa-backend BACKEND` (aliases `--backend`, `--pyvisa-backend`) | `@py` (or the config `visa_backend` when set) | PyVISA backend passed to `pyvisa.ResourceManager`: `@py` (pyvisa-py, pure Python), `@ivi` (NI-VISA / system VISA), `@sim` (pyvisa-sim), `""`/`default` (PyVISA system default), or a path to a VISA shared library. Aliases `pyvisa-py`, `ivi`/`ni-visa`, `sim`/`pyvisa-sim` also work. Overrides the config `visa_backend` (see below) |
 
 Defined in [`src/quadrupole/main.py`](src/quadrupole/main.py) (`parse_arguments()`).
@@ -219,7 +233,7 @@ backend, the historical behaviour).
 
 | Backend value | Meaning |
 |---|---|
-| `@py` (default) | `pyvisa-py` — pure Python; implements LAN/VXI-11, USB, GPIB, serial/ASRL and raw sockets |
+| `@py` (default) | `pyvisa-py` — pure Python; implements LAN/VXI-11, USB, GPIB (Linux only, via `gpib-ctypes`), serial/ASRL and raw sockets |
 | `@ivi` | NI-VISA / system VISA library (requires NI-VISA installed) |
 | `@sim` | `pyvisa-sim` — simulated backend (no hardware) |
 | `""` or `default` | PyVISA system default (NI-VISA when installed) |
@@ -230,6 +244,13 @@ Friendly aliases are also accepted: `pyvisa-py` → `@py`,
 `ivi` / `ni-visa` → `@ivi`, `sim` / `pyvisa-sim` → `@sim`.
 Config key aliases `visaBackend`, `backend` and `pyvisa_backend` work
 the same as `visa_backend`.
+
+**Windows notes:** serial devices appear as `ASRLCOM3::INSTR` (COM ports,
+see Device Manager), USB devices need a libusbK/WinUSB driver (e.g. via
+[Zadig](https://zadig.akeo.ie/)) for `pyusb` to see them, and GPIB needs
+NI-VISA (`@ivi`) because `gpib-ctypes` / linux-gpib only exists on Linux
+(see the `sys_platform == 'linux'` marker in [`pyproject.toml`](pyproject.toml)).
+LAN/VXI-11 and raw sockets work on every OS with the default `@py` backend.
 
 ```json
 {
@@ -548,6 +569,10 @@ uv build                    # build wheel/sdist into dist/
 | `Could not load the Qt platform plugin "wayland"` + `Authorization required…` / `could not connect to display :1` | Stale container forcing `QT_QPA_PLATFORM=xcb` (or missing `libwayland-cursor0` / `libxcb-cursor0`). Rebuild the container — `QT_QPA_PLATFORM` is no longer forced, so Qt uses the VS Code Wayland proxy (`WAYLAND_DISPLAY`) and only falls back to `xcb` when Wayland is unavailable |
 | `could not connect to display :1` / `Authorization required, but no authorization protocol specified` (with `--platform xcb`) | Missing X11 auth cookie on the `xcb` fallback path (empty `~/.Xauthority` on Wayland hosts). Rebuild the container so `initializeCommand` copies the XWayland cookie / runs `xhost +local:root` on the host. Fallback on the host: `xhost +local:root`. Or just use the default Wayland path (no `--platform`) |
 | `xcb-cursor0 or libxcb-cursor0 is needed` | Misleading Qt hint printed whenever the xcb plugin fails to connect; `libxcb-cursor0` is already in the Dockerfile. The real cause is usually the missing Xauthority cookie above |
+| `error: no display available (DISPLAY and WAYLAND_DISPLAY are both unset)` on Windows | Fixed: the check is Linux-only now (Windows uses the native `windows` plugin, macOS `cocoa`). If you still see it, you are on an old build — update, or run with `--platform offscreen` for headless testing |
+| `Could not load the Qt platform plugin "xcb"` / `"wayland"` on Windows (or `"windows"` on Linux) | `QT_QPA_PLATFORM` / `--platform` names a plugin that does not exist on this OS (e.g. leaked from a Linux devcontainer). Unset `QT_QPA_PLATFORM` or pass `--platform windows` (Windows), `--platform cocoa` (macOS) or `--platform offscreen` (headless) |
+| USB device not found on Windows with `@py` | Install a libusbK/WinUSB driver via [Zadig](https://zadig.akeo.ie/) for that device, or use NI-VISA (`--visa-backend @ivi`) if installed |
+| GPIB device not found on Windows with `@py` | Expected: `gpib-ctypes` is Linux-only. Install NI-VISA and use `--visa-backend @ivi` (or `"visa_backend": "@ivi"` in the config) |
 | `uv run` uses the wrong Python or fails after switching host/container | The `.venv` is polluted — see [Devcontainer vs. host venv](#devcontainer-vs-host-venv-isolation) and reset it |
 | `Couldn't load config file` in `log.txt` | Check the path passed with `-c/--config`; the default is `./configs/examples/default.json` |
 | No output / unexpected behaviour | Re-run with `--log DEBUG` and inspect `log.txt` |
