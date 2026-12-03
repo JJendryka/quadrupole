@@ -46,8 +46,8 @@ def setup_logging(level: str) -> None:
     logging.getLogger("").addHandler(console)
 
 
-def load_config(filename: pathlib.Path) -> Config:
-    return Config(filename)
+def load_config(filename: pathlib.Path, visa_backend: str | None = None) -> Config:
+    return Config(filename, visa_backend=visa_backend)
 
 
 def ensure_qt_platform(platform: str | None = None) -> None:
@@ -164,6 +164,26 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
             "(wayland when WAYLAND_DISPLAY is set, else xcb)."
         ),
     )
+    parser.add_argument(
+        "--visa-backend",
+        "--backend",
+        "--pyvisa-backend",
+        metavar="BACKEND",
+        dest="visa_backend",
+        default=None,
+        help=(
+            "PyVISA backend used to open every instrument "
+            "(passed to pyvisa.ResourceManager). Examples: "
+            "'@py' (pyvisa-py, pure Python; default), '@ivi' "
+            "(NI-VISA / system VISA library), '@sim' (pyvisa-sim), "
+            "'' or 'default' (PyVISA system default), or a path to "
+            "a VISA shared library. Friendly aliases 'pyvisa-py', "
+            "'ivi'/'ni-visa' and 'sim'/'pyvisa-sim' are also "
+            "accepted. Overrides the 'visa_backend' config key "
+            "(top-level, 'defaults', or per-controller). "
+            "Default: '@py' (or the config value when set)."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -172,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     ensure_qt_platform(args.platform)
     check_display_available()
     setup_logging(args.level)
-    config = load_config(args.config)
+    config = load_config(args.config, visa_backend=args.visa_backend)
     app = QApplication(sys.argv)
     window = Main(config)
     window.show()

@@ -25,6 +25,7 @@ class RudiController(Controller):
         self.config: ControllerConfig = config
         self.device: Device | None = None
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
         self.voltageParam: list[str | None] = [None, None, None, None]
         self.voltage: list[float] = [0, 0, 0, 0]
         self._transaction_id = 0
@@ -87,7 +88,7 @@ class RudiController(Controller):
 
     def connect(self) -> bool:
         logging.debug(f"Connecting to: {self.address}")
-        self.device = Device(self.address)
+        self.device = Device(self.address, backend=self.visa_backend)
         ret = self.device.connect()
         if ret:
             logging.debug("Connected")

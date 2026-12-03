@@ -11,6 +11,7 @@ class SDMController(Controller):
 
         self.device: Device | None = None
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
         self.param: str | None = None
         self.type: str | None = None
 
@@ -72,7 +73,7 @@ class SDMController(Controller):
         logging.error("No adjustable params")
 
     def connect(self) -> bool:
-        self.device = Device(self.address)
+        self.device = Device(self.address, backend=self.visa_backend)
         ret = self.device.connect()
         if ret:
             self.device.write(f"CONF:{self.type}")

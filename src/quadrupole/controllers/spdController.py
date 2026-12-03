@@ -15,6 +15,7 @@ class SPDController(Controller):
         self.voltageParam: list[str | None] = [None, None]
 
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
 
         ret = self.parseConfig()
         if ret is None:
@@ -73,7 +74,7 @@ class SPDController(Controller):
             logging.error("Wrong param name")
 
     def connect(self) -> bool:
-        self.device = Device(self.address)
+        self.device = Device(self.address, backend=self.visa_backend)
         ret = self.device.connect()
         return ret
 

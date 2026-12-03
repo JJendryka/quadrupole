@@ -34,9 +34,10 @@ Main capabilities:
 - **Instrument control** — pluggable drivers in
   [`src/quadrupole/controllers/`](src/quadrupole/controllers/), all connected
   through the shared VISA transport in
-  [`src/quadrupole/device.py`](src/quadrupole/device.py) (`pyvisa` +
-  `pyvisa-py`, `ResourceManager("@py")`) using a VISA resource `address`
-  per controller (LAN/VXI-11, USB, GPIB, serial/ASRL or raw TCP socket).
+  [`src/quadrupole/device.py`](src/quadrupole/device.py) (`pyvisa`, with a
+  selectable backend — default `pyvisa-py`, `ResourceManager("@py")`) using
+  a VISA resource `address` per controller (LAN/VXI-11, USB, GPIB,
+  serial/ASRL or raw TCP socket).
 - **Sweeps** — two linear sweeps (`sweepOne`, `sweepTwo`) plus a file-based
   sweep from a CSV profile, with optional logarithmic spacing. Any
   sweep/profile can be repeated `n` times or indefinitely (`repeat`).
@@ -81,7 +82,7 @@ uv run python -m quadrupole -c configs/examples/default.json --log DEBUG
 ### Command-line options
 
 ```sh
-uv run quadrupole [-c PATH] [--log LEVEL] [--platform PLATFORM]
+uv run quadrupole [-c PATH] [--log LEVEL] [--platform PLATFORM] [--visa-backend BACKEND]
 ```
 
 | Option | Default | Description |
@@ -89,6 +90,7 @@ uv run quadrupole [-c PATH] [--log LEVEL] [--platform PLATFORM]
 | `-c`, `--config PATH` | `./configs/examples/default.json` | Path to config file |
 | `--log LEVEL` | `WARNING` | Log level: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `--platform PLATFORM` | auto (Qt auto-detect: `wayland` when `WAYLAND_DISPLAY` is set, else `xcb`) | Qt platform plugin: `xcb`, `wayland`, `offscreen`, … Overrides `QT_QPA_PLATFORM` |
+| `--visa-backend BACKEND` (aliases `--backend`, `--pyvisa-backend`) | `@py` (or the config `visa_backend` when set) | PyVISA backend passed to `pyvisa.ResourceManager`: `@py` (pyvisa-py, pure Python), `@ivi` (NI-VISA / system VISA), `@sim` (pyvisa-sim), `""`/`default` (PyVISA system default), or a path to a VISA shared library. Aliases `pyvisa-py`, `ivi`/`ni-visa`, `sim`/`pyvisa-sim` also work. Overrides the config `visa_backend` (see below) |
 
 Defined in [`src/quadrupole/main.py`](src/quadrupole/main.py) (`parse_arguments()`).
 The same entry point works as `python -m quadrupole` via
@@ -134,6 +136,7 @@ A config declares which controllers to load and their parameters
 | Field | Where | Description |
 |---|---|---|
 | `name` | top level | Human-readable config name |
+| `visa_backend` | top level / `defaults` / controller | PyVISA backend for the instrument(s) (see [VISA backend](#visa-backend-selecting-the-pyvisa-backend)): `@py` (default), `@ivi`, `@sim`, `""`/`default`, or a VISA library path. Aliases `visaBackend`, `backend`, `pyvisa_backend` also work. A per-controller value overrides the top-level one; the `--visa-backend` CLI flag overrides both |
 | `virtual_params` | top level | List of virtual (software-only) parameters — any number, with custom names (see below) |
 | `defaults` | top level | Default sweep settings (`sweepOne`, `sweepTwo`, `delay`, `sweepDelay`, `repeat`, `timeChart`/`twoDChart` `plotType`) |
 | `controllers` | top level | List of controller entries |
@@ -180,9 +183,10 @@ value of each sweep can settle (default from `defaults.sweepDelay`, or
 `0`, i.e. disabled). Both can also be changed live in the parameter dock.
 
 Every hardware controller is addressed by a single VISA resource string
-in `address`, opened through `pyvisa` / `pyvisa-py` in
-[`src/quadrupole/device.py`](src/quadrupole/device.py). Examples for each
-transport are in [`configs/examples/visa.json`](configs/examples/visa.json):
+in `address`, opened through `pyvisa` in
+[`src/quadrupole/device.py`](src/quadrupole/device.py) with the selected
+VISA backend (see below). Examples for each transport are in
+[`configs/examples/visa.json`](configs/examples/visa.json):
 
 | Transport | Example `address` |
 |---|---|
@@ -197,6 +201,55 @@ Every controller requires an explicit `address`; there is no
 auto-discovery / scanning fallback. Use the `pyvisa-shell` workflow below
 to find the address for your instrument.
 
+#### VISA backend (selecting the PyVISA backend)
+
+Every instrument is opened with `pyvisa.ResourceManager(<backend>)` in
+[`src/quadrupole/device.py`](src/quadrupole/device.py). Which backend is
+used can be selected in three places, in decreasing precedence:
+
+1. **CLI flag** — `--visa-backend BACKEND` (aliases `--backend`,
+   `--pyvisa-backend`), e.g. `uv run quadrupole --visa-backend @ivi`.
+2. **Per-controller config** — `"visa_backend": "@ivi"` on a single
+   controller entry.
+3. **Top-level / `defaults` config** — `"visa_backend": "@ivi"` at the
+   top level of the config (or inside `defaults`).
+
+When nothing is set, the default is `@py` (the pure-Python `pyvisa-py`
+backend, the historical behaviour).
+
+| Backend value | Meaning |
+|---|---|
+| `@py` (default) | `pyvisa-py` — pure Python; implements LAN/VXI-11, USB, GPIB, serial/ASRL and raw sockets |
+| `@ivi` | NI-VISA / system VISA library (requires NI-VISA installed) |
+| `@sim` | `pyvisa-sim` — simulated backend (no hardware) |
+| `""` or `default` | PyVISA system default (NI-VISA when installed) |
+| `/path/to/libvisa.so` (or `.dll`) | Explicit VISA shared-library path |
+| `@name` | Any other installed PyVISA backend named `name` |
+
+Friendly aliases are also accepted: `pyvisa-py` → `@py`,
+`ivi` / `ni-visa` → `@ivi`, `sim` / `pyvisa-sim` → `@sim`.
+Config key aliases `visaBackend`, `backend` and `pyvisa_backend` work
+the same as `visa_backend`.
+
+```json
+{
+    "name": "Example with NI-VISA",
+    "visa_backend": "@ivi",
+    "controllers": [
+        {
+            "type": "spd",
+            "address": "TCPIP0::192.168.1.4::inst0::INSTR",
+            "visa_backend": "@py",
+            "params": [ { "type": "voltage", "channel": 1, "name": "Voltage 1" } ]
+        }
+    ]
+}
+```
+
+In this example every controller uses `@ivi` except the SPD, which
+overrides it with `@py`; `--visa-backend @sim` on the command line
+would override both.
+
 #### Finding device addresses (`pyvisa-shell`)
 
 Use the interactive PyVISA shell shipped with `pyvisa` to list the VISA
@@ -208,11 +261,12 @@ venv provides `pyvisa-shell`):
 uv run pyvisa-shell --backend @py
 ```
 
-`--backend @py` is required: the app opens every instrument through the
-`pyvisa-py` backend (`ResourceManager("@py")` in
-[`src/quadrupole/device.py`](src/quadrupole/device.py)), while the shell
+`--backend @py` matches the app's default backend (`ResourceManager("@py")`
+in [`src/quadrupole/device.py`](src/quadrupole/device.py)); the shell
 defaults to the NI-VISA (`ivi`) backend, which would not see the same
-devices.
+devices. If you run the app with a different backend (e.g.
+`--visa-backend @ivi`), pass the same value here
+(`pyvisa-shell --backend @ivi`) so both see the same devices.
 
 Inside the shell:
 

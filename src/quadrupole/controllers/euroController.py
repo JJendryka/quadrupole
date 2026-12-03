@@ -13,6 +13,7 @@ class EuroController(Controller):
         self.config: ControllerConfig = config
         self.device: Device | None = None
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
 
         self.pidSetpointParam: str | None = None
         self.pidEnableParam: str | None = None
@@ -184,6 +185,7 @@ class EuroController(Controller):
     def _make_device(self) -> Device:
         return Device(
             self.address,
+            backend=self.visa_backend,
             timeout=1000,
             baud_rate=115200,
             data_bits=8,

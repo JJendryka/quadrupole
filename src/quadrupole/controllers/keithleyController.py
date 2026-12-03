@@ -11,6 +11,7 @@ class KeithleyController(Controller):
 
         self.device: Device | None = None
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
         self.is_cc = False
 
         self.current = 0
@@ -107,7 +108,7 @@ class KeithleyController(Controller):
             return False
 
         logging.info(f"Connecting to {self.address}")
-        self.device = Device(self.address)
+        self.device = Device(self.address, backend=self.visa_backend)
         if not self.device.connect():
             return False
         try:

@@ -4,7 +4,39 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from quadrupole.device import visa_address_from_ip, visa_address_from_port, visa_address_from_usb
+from quadrupole.device import (
+    DEFAULT_VISA_BACKEND,
+    normalize_visa_backend,
+    visa_address_from_ip,
+    visa_address_from_port,
+    visa_address_from_usb,
+)
+
+#: Config keys that select the PyVISA backend, in priority order.
+#: Canonical key is ``visa_backend``; the others are accepted aliases.
+VISA_BACKEND_KEYS = ("visa_backend", "visaBackend", "pyvisa_backend", "pyvisaBackend", "backend")
+
+
+def visa_backend_from_dict(data: dict[str, Any] | None) -> str | None:
+    """Return the normalised PyVISA backend from a config dict, if set.
+
+    Checks :data:`VISA_BACKEND_KEYS` in order and returns ``None``
+    when none is present (so callers can fall through to the next
+    precedence level). Non-string values are ignored with a warning.
+    """
+    if not isinstance(data, dict):
+        return None
+    for key in VISA_BACKEND_KEYS:
+        if key in data:
+            value = data[key]
+            if value is None:
+                return None
+            if not isinstance(value, str):
+                logging.warning(f"Ignoring non-string VISA backend {value!r} under key {key!r}")
+                return None
+            return normalize_visa_backend(value)
+    return None
+
 
 # Names that cannot be used for a virtual parameter: ``x`` is the input
 # value in ``eval_set`` / ``eval_get`` expressions and ``Delay`` /
@@ -99,11 +131,22 @@ def parse_repeat_count(value: Any, default: int = 1) -> int | None:
 
 
 class Config:
-    def __init__(self, filename: str | Path):
+    def __init__(
+        self,
+        filename: str | Path,
+        visa_backend: str | None = None,
+        backend: str | None = None,
+    ):
         self.name: str | None = None
         self.defaults: dict[str, Any] = {}
         self.controllers: list[ControllerConfig] = []
         self.virtual_params: list[VirtualParamConfig] = []
+        # Explicit backend override (e.g. from the ``--visa-backend``
+        # CLI flag). ``None`` means "not specified": fall back to the
+        # config file value, then to ``DEFAULT_VISA_BACKEND``.
+        # ``backend`` is an alias for ``visa_backend``.
+        override = visa_backend if visa_backend is not None else backend
+        self._visa_backend_override: str | None = normalize_visa_backend(override) if override is not None else None
 
         self.json: dict[str, Any] | None = self.load_config(filename)
         if self.json is None:
@@ -128,6 +171,35 @@ class Config:
     @property
     def virtual_param_names(self) -> set[str]:
         return {vp.name for vp in self.virtual_params}
+
+    @property
+    def visa_backend(self) -> str:
+        """PyVISA backend for all instruments (normalised).
+
+        Precedence: explicit override (``--visa-backend`` CLI flag /
+        ``Config(..., visa_backend=...)``) > top-level
+        ``visa_backend`` key > ``defaults.visa_backend`` > the
+        default ``"@py"`` (pyvisa-py). Per-controller
+        ``visa_backend`` keys override this for that controller
+        only (see :class:`ControllerConfig`).
+        """
+        override = getattr(self, "_visa_backend_override", None)
+        if override is not None:
+            return override
+        for source in (self.json or {}, self.defaults):
+            backend = visa_backend_from_dict(source)
+            if backend is not None:
+                return backend
+        return DEFAULT_VISA_BACKEND
+
+    @visa_backend.setter
+    def visa_backend(self, value: str | None) -> None:
+        self._visa_backend_override = normalize_visa_backend(value) if value is not None else None
+
+    @property
+    def backend(self) -> str:
+        """Alias for :attr:`visa_backend`."""
+        return self.visa_backend
 
     @property
     def repeat_count(self) -> int | None:
@@ -348,6 +420,10 @@ class ControllerConfig:
     def __init__(self, json: dict[str, Any], parent: Config):
         self.type: str | None = None
         self.address: str | None = None
+        #: PyVISA backend for this controller (normalised). A
+        #: per-controller ``visa_backend`` key wins over the
+        #: top-level / CLI selection in the parent :class:`Config`.
+        self.visa_backend: str = DEFAULT_VISA_BACKEND
         self.params: list[ParamConfig] = []
 
         self.json = json
@@ -357,6 +433,30 @@ class ControllerConfig:
 
         logging.info(f"Parsed config for {self.type} controller")
 
+    @property
+    def backend(self) -> str:
+        """Alias for :attr:`visa_backend`."""
+        return self.visa_backend
+
+    def _parse_visa_backend(self) -> str:
+        """Return the PyVISA backend for this controller.
+
+        Precedence: explicit CLI override (``--visa-backend``) >
+        per-controller ``visa_backend`` (aliases ``visaBackend``,
+        ``backend``, …) > parent config's selection (top-level >
+        ``defaults`` > ``"@py"``).
+        """
+        override = getattr(self.parent, "_visa_backend_override", None)
+        if override is not None:
+            return override
+        backend = visa_backend_from_dict(self.json)
+        if backend is not None:
+            return backend
+        parent_backend = getattr(self.parent, "visa_backend", None)
+        if isinstance(parent_backend, str):
+            return normalize_visa_backend(parent_backend)
+        return DEFAULT_VISA_BACKEND
+
     def parse(self) -> None:
         if "type" in self.json:
             self.type = self.json["type"]
@@ -364,6 +464,7 @@ class ControllerConfig:
             logging.error("No type specified for one of the controllers")
 
         self.address = self._parse_address()
+        self.visa_backend = self._parse_visa_backend()
 
         if "params" in self.json and isinstance(self.json["params"], list):
             for param in self.json["params"]:

@@ -10,6 +10,7 @@ class PressureController(Controller):
     def __init__(self, config):
         self.device: Device | None = None
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
         self.name: str | None = None
         self.config = config
         self.parseConfig()
@@ -71,6 +72,7 @@ class PressureController(Controller):
     def connect(self) -> bool:
         self.device = Device(
             self.address,
+            backend=self.visa_backend,
             timeout=1000,
             baud_rate=9600,
             data_bits=8,

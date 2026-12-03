@@ -10,6 +10,7 @@ class AFGController(Controller):
         self.config: ControllerConfig = config
         self.device: Device | None = None
         self.address: str | None = config.address
+        self.visa_backend: str | None = getattr(config, "visa_backend", None)
         self.amplitudeParam: list[str | None] = [None, None]
         self.offsetParam: list[str | None] = [None, None]
         self.frequencyParam: list[str | None] = [None, None]
@@ -71,7 +72,7 @@ class AFGController(Controller):
             logging.error('No VISA "address" specified')
             return False
 
-        self.device = Device(self.address)
+        self.device = Device(self.address, backend=self.visa_backend)
         if not self.device.connect():
             return False
         resp = self.device.query("*IDN?")
