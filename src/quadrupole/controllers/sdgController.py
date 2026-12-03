@@ -240,7 +240,7 @@ class SDGController(Controller):
 
     def set_waveform(self, waveform: str, channel: int) -> None:
         assert self.device is not None
-        self.device.write(f"C{channel}:BSWV WVTYPE,{waveform}")
+        self.device.write(f"C{channel}:BSWV WVTP,{waveform}")
 
     def prepare(self) -> None:
         """Apply the waveform(s) selected in the config, if any."""
